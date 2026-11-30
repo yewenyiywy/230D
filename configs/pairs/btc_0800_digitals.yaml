@@ -17,12 +17,15 @@ pricing:
 strategy:
   tiers: [bounds, model]
   hold: to_expiry
-  basis_buffer: measured
+  hedge: static
+  basis_price: measured         # BRTI trimmed mean vs Deribit TWAP, estimated from history
+  basis_buffer: 0.0
   min_edge: 0.0
 costs:
   fees: by_date
   fill: cross_spread
   depth_cap: true
+  underlying_cost_per_unit: 2.5     # delta mode: perpetual half-spread + taker fee, USD per BTC
 splits:
   scheme: walk_forward
   holdout_fraction: 0.2

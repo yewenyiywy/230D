@@ -21,7 +21,7 @@ in use. Moving to a new venue means writing one adapter that passes
 | Package | What it does | Status |
 | --- | --- | --- |
 | `core` | `Instrument`, typed payoffs (vanilla, digital, range, spread), settlement rules, the seven standard table schemas and their validator | done |
-| `adapters` | Kalshi, Deribit, OptionMetrics (WRDS export), CSV; network fetchers plus pure `normalize` | done (live fetchers untested in CI) |
+| `adapters` | Kalshi, Deribit, OptionMetrics (WRDS export, with roots and XSP scaled to S&P points), CSV; network fetchers plus pure `normalize` | done (live fetchers untested in CI) |
 | `calibrate` | Raw SVI fit per expiry, with Gatheral's butterfly check | done |
 | `price` | Black-76 prices and Greeks, implied vol, smile-consistent digital | done |
 | `replicate` | Model-free digital/range bounds from call spreads; general super/sub-replication LP | done |
@@ -29,9 +29,9 @@ in use. Moving to a new venue means writing one adapter that passes
 | `strategy` | Two-tier entry rule: outside bounds (tier 1) or beyond model fair value (tier 2) | done |
 | `config` | Pair config schema and loader | done |
 | `market` | Forward and discount factor from put-call parity; SVI on out-of-the-money mids with a positive bid | done |
-| `hedge` | Static hedges: the bounding spread (tier 1) or the strikes either side (tier 2) | done; dynamic delta hedge next |
+| `hedge` | Static hedges (the bounding spread for tier 1, the strikes either side for tier 2) and a dynamic delta hedge in the forward with trading costs | done |
 | `backtest` | Event-driven engine, hold to expiry, exact P&L attribution (edge, fees, hedge spread, commissions, pin, basis) | done |
-| `evaluate` | Net P&L, hit rate, Sharpe, drawdown, block bootstrap by settlement date, walk-forward folds and a locked holdout | done |
+| `evaluate` | Net P&L, hit rate, Sharpe, drawdown, block bootstrap by settlement date, walk-forward folds and a locked holdout; settlement-basis estimate from matched settlements | done |
 | `cli` | `derivkit backtest CONFIG --data DIR` (development period by default; `--open-holdout` once at the end) | done |
 | Monte Carlo, PDE, Deep BSDE engines | Pricing for path-dependent and multi-asset payoffs | later |
 
@@ -83,6 +83,28 @@ splits exactly into
 | `basis` | hedge settled on a different price than the target |
 
 The last 20% of decision dates are a holdout that runs only with `--open-holdout`.
+
+### Static vs delta hedge
+
+`--hedge delta` replaces the option spread with the underlying forward (futures or
+perpetuals), rebalanced at every later observation: chain snapshots for the same expiry
+plus any rows in `underlyings.csv`. Delta comes from the entry smile held fixed in
+log-moneyness. Delta mode trades tier 2 only, because the model-free bounds hold only for a
+static replicating portfolio.
+
+A digital's delta blows up near the strike close to expiry, so discrete rebalancing leaves
+large errors. In a Monte Carlo test of an at-the-money 30-day digital, the delta-hedged P&L
+still has 41% of the unhedged standard deviation with 10 rebalances and 17% with 500. On the
+synthetic market, the static hedge never lost on a trade, while the delta hedge's worst
+trade lost 0.43 per contract. That is why the static spread is the default.
+
+### Settlement basis
+
+`basis_price` (underlying price units) is the allowance for the target and hedge settling on
+different prices; each trade's buffer is `basis_price` times the hedge's largest payoff
+slope (1 / spread width, or |delta|). With `basis_price: measured` (the BTC config), the CLI
+estimates it as the 95th percentile of |S_target - S_hedge| over expiries settled before the
+evaluated period; `--basis-price` overrides it.
 
 ## Conventions
 

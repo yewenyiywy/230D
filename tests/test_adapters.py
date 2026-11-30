@@ -96,9 +96,9 @@ def test_deribit_names_and_usd_conversion():
 def test_optionmetrics_strikes_and_settlement_style():
     t = optionmetrics_tables()
     inst = t.instruments.set_index("instrument_id")
-    assert inst.loc["om:9001", "strike"] == 7400.0
-    assert inst.loc["om:9001", "settlement_rule"] == "close:sp_dji:spx_close"
-    assert inst.loc["om:9001", "expiry_utc"] == pd.Timestamp("2026-11-20T21:00Z")
-    assert inst.loc["om:9004", "settlement_rule"].startswith("open_quotation")
-    assert inst.loc["om:9004", "expiry_utc"] == pd.Timestamp("2026-12-18T14:30Z")
+    assert inst.loc["om:SPXW:9001", "strike"] == 7400.0
+    assert inst.loc["om:SPXW:9001", "settlement_rule"] == "close:sp_dji:spx_close"
+    assert inst.loc["om:SPXW:9001", "expiry_utc"] == pd.Timestamp("2026-11-20T21:00Z")
+    assert inst.loc["om:SPX:9004", "settlement_rule"].startswith("open_quotation")
+    assert inst.loc["om:SPX:9004", "expiry_utc"] == pd.Timestamp("2026-12-18T14:30Z")
     assert t.quotes["ts_utc"].iloc[0] == pd.Timestamp("2026-11-19T21:00Z")
