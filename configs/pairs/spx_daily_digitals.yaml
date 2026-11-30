@@ -5,7 +5,7 @@ target:
   series: [KXINXU, KXINX]
 hedge:
   adapter: optionmetrics
-  roots: [SPXW]                 # XSP (one-tenth size) needs its strikes scaled x10; later
+  roots: [SPXW]                 # or [XSP] for one-tenth-size hedges (strikes scaled x10)
 match:
   expiry: same_close
   max_time_skew_seconds: 0      # end-of-day history; use 5 for live snapshots
@@ -16,12 +16,15 @@ pricing:
 strategy:
   tiers: [bounds, model]
   hold: to_expiry
-  basis_buffer: 0.0             # same close on both sides; checked per settlement
+  hedge: static                 # or delta: rebalance with the forward (tier 2 only)
+  basis_price: 0.0              # same close on both sides; checked per settlement
+  basis_buffer: 0.0
   min_edge: 0.0
 costs:
   fees: by_date
   fill: cross_spread
   depth_cap: true
+  underlying_cost_per_unit: 0.125   # delta mode: half an ES tick, index points per unit
 splits:
   scheme: walk_forward
   holdout_fraction: 0.2

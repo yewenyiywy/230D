@@ -140,4 +140,4 @@ def test_measured_basis_requires_an_estimate():
     cfg = load_pair(ROOT / "configs/pairs/btc_0800_digitals.yaml")
     with pytest.raises(ValueError, match="measured"):
         Settings.from_config(cfg)
-    assert Settings.from_config(cfg, basis_buffer=0.01).thresholds.basis_buffer == 0.01
+    assert Settings.from_config(cfg, basis_price=25.0).basis_price == 25.0

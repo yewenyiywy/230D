@@ -66,7 +66,7 @@ def build(
         tag = tomorrow.strftime("%y%m%d")
         for k, c, p in zip(strikes, calls, puts, strict=True):
             for kind, mid in (("call", c), ("put", p)):
-                iid = f"cboe:SPXW{tag}{kind[0].upper()}{k:g}"
+                iid = f"om:SPXW:{tag}{kind[0].upper()}{k:g}"
                 inst.append(_row(iid, "cboe", kind, k, expiry, "close:sp_dji:spx_close", MULT))
                 quotes.append(
                     _quote(ts, iid, max(mid - HALF_SPREAD, 0.0) * MULT, (mid + HALF_SPREAD) * MULT)

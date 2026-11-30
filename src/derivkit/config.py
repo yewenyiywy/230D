@@ -37,7 +37,11 @@ class Pricing(_Strict):
 class Strategy(_Strict):
     tiers: list[Literal["bounds", "model"]] = Field(default_factory=lambda: ["bounds", "model"])
     hold: Literal["to_expiry", "until_converged"] = "to_expiry"
-    basis_buffer: float | Literal["measured"] = 0.0
+    hedge: Literal["static", "delta"] = "static"
+    # Settlement basis allowance in underlying price units; "measured" = estimate from
+    # matched settlements before the decision period (see evaluate.basis).
+    basis_price: float | Literal["measured"] = 0.0
+    basis_buffer: float = 0.0  # extra per-contract allowance on top of the basis
     min_edge: float = 0.0
 
 
@@ -48,6 +52,7 @@ class Costs(_Strict):
     target_fee_multiplier: float = 1.0  # per the venue's schedule for this series
     hedge_fee_per_option: float = 0.0  # commission per listed option contract, USD
     order_contracts: int = Field(default=100, gt=0)  # order size used for fee rounding
+    underlying_cost_per_unit: float = 0.0  # delta hedge: half-spread + fee per unit traded
 
 
 class Splits(_Strict):
