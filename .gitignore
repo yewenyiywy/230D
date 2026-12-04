@@ -25,3 +25,13 @@ mlruns/
 .vscode/
 .idea/
 .DS_Store
+
+# Locally generated contract-level market extracts
+/empirical_results/btc_prices.csv
+/empirical_results/marginals.csv
+/empirical_results/trade_based_prices.csv
+/empirical_results/extensions/spx_prices.csv
+/empirical_results/extensions/ranking_prices.csv
+/empirical_results/figures/
+/empirical_results/extensions/spx_ladder.png
+/empirical_results/extensions/ranking_winners.png

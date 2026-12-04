@@ -2,6 +2,8 @@
 
 MFE 230D project · Lex Qiu · Wenyi Ye · Aditya Aryan
 
+**Research project:** [Paper](report/paper.pdf), [results and reproduction instructions](PROJECT.md).
+
 We price a contract quoted on one venue from the portfolio of listed options that
 replicates it, and trade only when the quote is outside cost-adjusted bounds, holding
 the hedge. The first test case is Kalshi's daily S&P 500 and BTC contracts (cash-or-nothing

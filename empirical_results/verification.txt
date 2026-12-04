@@ -1,0 +1,9 @@
+Combined research verification (2026-12-04)
+
+Full local validation: 107 tests passed with frozen inputs.
+Offline replay: all ten market and scenario CSV/JSON outputs matched byte for byte.
+Frozen input verification: 45 BTC/basket input files and 23 extension input files.
+SPX: 224 contracts reconciled with the official index close and payout.
+Polymarket: seven weekly payouts reconciled at both evaluation horizons.
+Manuscript: six pages and four reproducible aggregate/simulation figures.
+Ruff lint, format and staged Git whitespace checks passed.

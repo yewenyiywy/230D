@@ -1,0 +1,521 @@
+{
+  "holdout_start": "2026-09-01",
+  "coverage": {
+    "2026-02-01": {
+      "selected_targets": 8,
+      "BTC": {
+        "otm_iv_count": 1,
+        "smile": true
+      },
+      "ETH": {
+        "otm_iv_count": 1,
+        "smile": true
+      }
+    },
+    "2026-03-01": {
+      "selected_targets": 7,
+      "BTC": {
+        "otm_iv_count": 2,
+        "smile": true
+      },
+      "ETH": {
+        "otm_iv_count": 1,
+        "smile": true
+      }
+    },
+    "2026-04-01": {
+      "selected_targets": 17,
+      "BTC": {
+        "otm_iv_count": 1,
+        "smile": true
+      },
+      "ETH": {
+        "otm_iv_count": 1,
+        "smile": true
+      }
+    },
+    "2026-05-01": {
+      "selected_targets": 19,
+      "BTC": {
+        "otm_iv_count": 1,
+        "smile": true
+      },
+      "ETH": {
+        "otm_iv_count": 1,
+        "smile": true
+      }
+    },
+    "2026-06-01": {
+      "selected_targets": 19,
+      "BTC": {
+        "otm_iv_count": 1,
+        "smile": true
+      },
+      "ETH": {
+        "otm_iv_count": 0,
+        "smile": true
+      }
+    },
+    "2026-07-01": {
+      "selected_targets": 14,
+      "BTC": {
+        "otm_iv_count": 2,
+        "smile": true
+      },
+      "ETH": {
+        "otm_iv_count": 1,
+        "smile": false
+      }
+    },
+    "2026-08-01": {
+      "selected_targets": 15,
+      "BTC": {
+        "otm_iv_count": 0,
+        "smile": true
+      },
+      "ETH": {
+        "otm_iv_count": 0,
+        "smile": true
+      }
+    },
+    "2026-09-01": {
+      "selected_targets": 20,
+      "BTC": {
+        "otm_iv_count": 0,
+        "smile": true
+      },
+      "ETH": {
+        "otm_iv_count": 0,
+        "smile": true
+      }
+    },
+    "2026-11-01": {
+      "selected_targets": 20,
+      "BTC": {
+        "otm_iv_count": 0,
+        "smile": true
+      },
+      "ETH": {
+        "otm_iv_count": 0,
+        "smile": true
+      }
+    },
+    "2026-12-01": {
+      "selected_targets": 15,
+      "BTC": {
+        "otm_iv_count": 1,
+        "smile": true
+      },
+      "ETH": {
+        "otm_iv_count": 1,
+        "smile": true
+      }
+    }
+  },
+  "settlement_rule_counts": {
+    "simple-mean": 154
+  },
+  "prior_basis_pairs": 46,
+  "results": {
+    "development": {
+      "markets": 99,
+      "dates": 7,
+      "two_sided_kalshi": 58,
+      "covered_bounds": 58,
+      "two_sided_nontrivial_bounds": 3,
+      "disjoint_band_count": 0,
+      "disjoint_stressed_band_count": 0,
+      "indicated_positive_edge_after_fees": 0,
+      "paper_hedges": 0,
+      "paper_hedges_negative_after_fees": 0,
+      "shared_settlement_binary_disagreement_count": 3,
+      "shared_settlement_binary_covered": 99,
+      "models": {
+        "flat_price": {
+          "mid_mae_cents": {
+            "n": 58,
+            "dates": 7,
+            "mean": 6.381141509752644,
+            "date_bootstrap_95": [
+              2.8982551044065064,
+              12.46974733272703
+            ]
+          },
+          "brier": {
+            "n": 58,
+            "dates": 7,
+            "mean": 0.07867798133528894,
+            "date_bootstrap_95": [
+              0.0612492451790964,
+              0.095077104750751
+            ]
+          },
+          "kalshi_mid_brier_on_same_rows": {
+            "n": 58,
+            "dates": 7,
+            "mean": 0.09011511904761906,
+            "date_bootstrap_95": [
+              0.0670841517857143,
+              0.11152071428571429
+            ]
+          },
+          "flat_mid_mae_cents_on_same_rows": {
+            "n": 58,
+            "dates": 7,
+            "mean": 6.381141509752644,
+            "date_bootstrap_95": [
+              2.8982551044065064,
+              12.46974733272703
+            ]
+          }
+        },
+        "neural_flat_price": {
+          "mid_mae_cents": {
+            "n": 58,
+            "dates": 7,
+            "mean": 6.180014172811328,
+            "date_bootstrap_95": [
+              2.703448942359055,
+              12.210987177358348
+            ]
+          },
+          "brier": {
+            "n": 58,
+            "dates": 7,
+            "mean": 0.07861222656812382,
+            "date_bootstrap_95": [
+              0.060402968202105244,
+              0.09552659054735378
+            ]
+          },
+          "kalshi_mid_brier_on_same_rows": {
+            "n": 58,
+            "dates": 7,
+            "mean": 0.09011511904761906,
+            "date_bootstrap_95": [
+              0.0670841517857143,
+              0.11152071428571429
+            ]
+          },
+          "flat_mid_mae_cents_on_same_rows": {
+            "n": 58,
+            "dates": 7,
+            "mean": 6.381141509752644,
+            "date_bootstrap_95": [
+              2.8982551044065064,
+              12.46974733272703
+            ]
+          }
+        },
+        "quote_flat_price": {
+          "mid_mae_cents": {
+            "n": 55,
+            "dates": 6,
+            "mean": 3.150379343613894,
+            "date_bootstrap_95": [
+              2.0459062255234346,
+              4.212218242218039
+            ]
+          },
+          "brier": {
+            "n": 55,
+            "dates": 6,
+            "mean": 0.08556592998380068,
+            "date_bootstrap_95": [
+              0.06784594914359253,
+              0.10177600543339428
+            ]
+          },
+          "kalshi_mid_brier_on_same_rows": {
+            "n": 55,
+            "dates": 6,
+            "mean": 0.08243013888888891,
+            "date_bootstrap_95": [
+              0.06020013888888889,
+              0.0997926388888889
+            ]
+          },
+          "flat_mid_mae_cents_on_same_rows": {
+            "n": 55,
+            "dates": 6,
+            "mean": 3.4572535551819725,
+            "date_bootstrap_95": [
+              2.727061692665422,
+              4.405690141176637
+            ]
+          }
+        },
+        "smile_price": {
+          "mid_mae_cents": {
+            "n": 58,
+            "dates": 7,
+            "mean": 6.392441030034803,
+            "date_bootstrap_95": [
+              2.913086591305912,
+              12.419248309342704
+            ]
+          },
+          "brier": {
+            "n": 58,
+            "dates": 7,
+            "mean": 0.07926767380342925,
+            "date_bootstrap_95": [
+              0.062053742186193396,
+              0.09462348977796756
+            ]
+          },
+          "kalshi_mid_brier_on_same_rows": {
+            "n": 58,
+            "dates": 7,
+            "mean": 0.09011511904761906,
+            "date_bootstrap_95": [
+              0.0670841517857143,
+              0.11152071428571429
+            ]
+          },
+          "flat_mid_mae_cents_on_same_rows": {
+            "n": 58,
+            "dates": 7,
+            "mean": 6.381141509752644,
+            "date_bootstrap_95": [
+              2.8982551044065064,
+              12.46974733272703
+            ]
+          }
+        },
+        "basis_flat_price": {
+          "mid_mae_cents": {
+            "n": 48,
+            "dates": 5,
+            "mean": 7.753662097653442,
+            "date_bootstrap_95": [
+              3.865334186893943,
+              14.0871044887675
+            ]
+          },
+          "brier": {
+            "n": 48,
+            "dates": 5,
+            "mean": 0.08542021434097172,
+            "date_bootstrap_95": [
+              0.06641398941148725,
+              0.10442643927045621
+            ]
+          },
+          "kalshi_mid_brier_on_same_rows": {
+            "n": 48,
+            "dates": 5,
+            "mean": 0.09262283333333333,
+            "date_bootstrap_95": [
+              0.06035833333333333,
+              0.12095599999999998
+            ]
+          },
+          "flat_mid_mae_cents_on_same_rows": {
+            "n": 48,
+            "dates": 5,
+            "mean": 7.917720189611512,
+            "date_bootstrap_95": [
+              3.3112951729092215,
+              16.093123589609256
+            ]
+          }
+        }
+      }
+    },
+    "holdout": {
+      "markets": 55,
+      "dates": 3,
+      "two_sided_kalshi": 27,
+      "covered_bounds": 27,
+      "two_sided_nontrivial_bounds": 0,
+      "disjoint_band_count": 0,
+      "disjoint_stressed_band_count": 0,
+      "indicated_positive_edge_after_fees": 0,
+      "paper_hedges": 0,
+      "paper_hedges_negative_after_fees": 0,
+      "shared_settlement_binary_disagreement_count": 2,
+      "shared_settlement_binary_covered": 55,
+      "models": {
+        "flat_price": {
+          "mid_mae_cents": {
+            "n": 27,
+            "dates": 3,
+            "mean": 2.394864045580167,
+            "date_bootstrap_95": [
+              1.3897057799608268,
+              4.170694131593488
+            ]
+          },
+          "brier": {
+            "n": 27,
+            "dates": 3,
+            "mean": 0.07315732263228157,
+            "date_bootstrap_95": [
+              0.0607775964655533,
+              0.08101400792215063
+            ]
+          },
+          "kalshi_mid_brier_on_same_rows": {
+            "n": 27,
+            "dates": 3,
+            "mean": 0.07507242664742665,
+            "date_bootstrap_95": [
+              0.06593611111111113,
+              0.0807107142857143
+            ]
+          },
+          "flat_mid_mae_cents_on_same_rows": {
+            "n": 27,
+            "dates": 3,
+            "mean": 2.394864045580167,
+            "date_bootstrap_95": [
+              1.3897057799608268,
+              4.170694131593488
+            ]
+          }
+        },
+        "neural_flat_price": {
+          "mid_mae_cents": {
+            "n": 27,
+            "dates": 3,
+            "mean": 2.197144542558746,
+            "date_bootstrap_95": [
+              1.224830547779081,
+              3.9559050861337774
+            ]
+          },
+          "brier": {
+            "n": 27,
+            "dates": 3,
+            "mean": 0.07364333392565305,
+            "date_bootstrap_95": [
+              0.0610294200978641,
+              0.0816010011382574
+            ]
+          },
+          "kalshi_mid_brier_on_same_rows": {
+            "n": 27,
+            "dates": 3,
+            "mean": 0.07507242664742665,
+            "date_bootstrap_95": [
+              0.06593611111111113,
+              0.0807107142857143
+            ]
+          },
+          "flat_mid_mae_cents_on_same_rows": {
+            "n": 27,
+            "dates": 3,
+            "mean": 2.394864045580167,
+            "date_bootstrap_95": [
+              1.3897057799608268,
+              4.170694131593488
+            ]
+          }
+        },
+        "quote_flat_price": {
+          "mid_mae_cents": {
+            "n": 11,
+            "dates": 1,
+            "mean": 5.5160471323949904,
+            "date_bootstrap_95": null
+          },
+          "brier": {
+            "n": 11,
+            "dates": 1,
+            "mean": 0.0901791457110373,
+            "date_bootstrap_95": null
+          },
+          "kalshi_mid_brier_on_same_rows": {
+            "n": 11,
+            "dates": 1,
+            "mean": 0.07857045454545454,
+            "date_bootstrap_95": null
+          },
+          "flat_mid_mae_cents_on_same_rows": {
+            "n": 11,
+            "dates": 1,
+            "mean": 1.624192225186185,
+            "date_bootstrap_95": null
+          }
+        },
+        "smile_price": {
+          "mid_mae_cents": {
+            "n": 27,
+            "dates": 3,
+            "mean": 2.3515250923325435,
+            "date_bootstrap_95": [
+              1.3126363851182492,
+              4.354720635811197
+            ]
+          },
+          "brier": {
+            "n": 27,
+            "dates": 3,
+            "mean": 0.07423525586865919,
+            "date_bootstrap_95": [
+              0.06537589784114443,
+              0.08201228608170673
+            ]
+          },
+          "kalshi_mid_brier_on_same_rows": {
+            "n": 27,
+            "dates": 3,
+            "mean": 0.07507242664742665,
+            "date_bootstrap_95": [
+              0.06593611111111113,
+              0.0807107142857143
+            ]
+          },
+          "flat_mid_mae_cents_on_same_rows": {
+            "n": 27,
+            "dates": 3,
+            "mean": 2.394864045580167,
+            "date_bootstrap_95": [
+              1.3897057799608268,
+              4.170694131593488
+            ]
+          }
+        },
+        "basis_flat_price": {
+          "mid_mae_cents": {
+            "n": 27,
+            "dates": 3,
+            "mean": 3.53214711680744,
+            "date_bootstrap_95": [
+              1.6796587262423073,
+              5.958905409031787
+            ]
+          },
+          "brier": {
+            "n": 27,
+            "dates": 3,
+            "mean": 0.07722228082912752,
+            "date_bootstrap_95": [
+              0.0629245730412112,
+              0.08484794367607744
+            ]
+          },
+          "kalshi_mid_brier_on_same_rows": {
+            "n": 27,
+            "dates": 3,
+            "mean": 0.07507242664742665,
+            "date_bootstrap_95": [
+              0.06593611111111113,
+              0.0807107142857143
+            ]
+          },
+          "flat_mid_mae_cents_on_same_rows": {
+            "n": 27,
+            "dates": 3,
+            "mean": 2.394864045580167,
+            "date_bootstrap_95": [
+              1.3897057799608268,
+              4.170694131593488
+            ]
+          }
+        }
+      }
+    }
+  }
+}
