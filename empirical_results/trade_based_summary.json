@@ -1,0 +1,66 @@
+{
+  "development": {
+    "markets": 78,
+    "dates": 26,
+    "mid_mae_cents": {
+      "n": 78,
+      "dates": 26,
+      "mean": 6.335556743331164,
+      "date_bootstrap_95": [
+        4.743482519506007,
+        8.219780956309071
+      ]
+    },
+    "model_brier": {
+      "n": 78,
+      "dates": 26,
+      "mean": 0.1979417649193594,
+      "date_bootstrap_95": [
+        0.16012465497174327,
+        0.237125253359652
+      ]
+    },
+    "kalshi_mid_brier": {
+      "n": 78,
+      "dates": 26,
+      "mean": 0.18691378205128203,
+      "date_bootstrap_95": [
+        0.14879452724358974,
+        0.22845135416666662
+      ]
+    },
+    "median_index_age_seconds": 132.8880000114441
+  },
+  "holdout": {
+    "markets": 15,
+    "dates": 5,
+    "mid_mae_cents": {
+      "n": 15,
+      "dates": 5,
+      "mean": 9.648925967433996,
+      "date_bootstrap_95": [
+        5.253922923732337,
+        13.731740688675165
+      ]
+    },
+    "model_brier": {
+      "n": 15,
+      "dates": 5,
+      "mean": 0.2400409485090353,
+      "date_bootstrap_95": [
+        0.18190176882726622,
+        0.2981801281908044
+      ]
+    },
+    "kalshi_mid_brier": {
+      "n": 15,
+      "dates": 5,
+      "mean": 0.254505,
+      "date_bootstrap_95": [
+        0.16869166666666666,
+        0.3490116666666666
+      ]
+    },
+    "median_index_age_seconds": 228.62599992752075
+  }
+}
