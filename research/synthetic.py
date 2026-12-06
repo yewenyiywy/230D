@@ -19,6 +19,8 @@ import torch
 from scipy.special import ndtr
 from torch import nn
 
+from research.kan import kan_features
+
 
 @dataclass(frozen=True)
 class Case:
@@ -76,19 +78,27 @@ def monte_carlo(case, binary, pairs, seed):
 
 
 class Integrand(nn.Module):
-    """Shared time-conditioned MLP, with permutation symmetry across assets.
+    """Shared time-conditioned network, with permutation symmetry across assets.
 
     The common shock gets one control and each asset gets an idiosyncratic control.
     A symmetric architecture encodes the exchangeability of these equal-weight cases.
+    ``arch`` picks the feature network: the default MLP (width 32) or a KAN of width 10,
+    which has about the same number of parameters (1,190 against 1,184).
     """
 
-    def __init__(self, case, binary):
+    def __init__(self, case, binary, arch="mlp"):
         super().__init__()
         self.dimension = case.dimension
-        width = 32
-        self.features = nn.Sequential(
-            nn.Linear(3, width), nn.SiLU(), nn.Linear(width, width), nn.SiLU()
-        )
+        if arch == "mlp":
+            width = 32
+            self.features = nn.Sequential(
+                nn.Linear(3, width), nn.SiLU(), nn.Linear(width, width), nn.SiLU()
+            )
+        elif arch == "kan":
+            width = 10
+            self.features = kan_features(3, width)
+        else:
+            raise ValueError(f"unknown architecture {arch!r}")
         self.private = nn.Linear(width, 1)
         self.common = nn.Linear(width, 1)
         self.price = nn.Parameter(torch.tensor(0.0))
@@ -100,6 +110,26 @@ class Integrand(nn.Module):
             "drift", torch.tensor(RATE / case.segments - np.diff(v) / 2, dtype=torch.float32)
         )
         self.case = case
+
+    def initial_delta(self):
+        """Sum of the per-asset deltas at time 0, read off the first-step controls.
+
+        Over the first step the discounted price moves by the sum over assets of
+        delta_i * S_i * std_0 * (sqrt(rho) * common + sqrt(1 - rho) * private_i). Matching
+        this to the learned controls gives one estimate from the private controls and,
+        when rho > 0, a second from the common control.
+        """
+        state = torch.zeros(1, 1, self.dimension)
+        clock = torch.zeros_like(state)
+        features = self.features(torch.stack((state, state, clock), dim=-1))
+        unit = self.scale / (math.sqrt(self.case.segments) * 100 * float(self.std[0]))
+        rho = self.case.correlation
+        private = self.private(features).squeeze(-1) / self.dimension
+        from_private = unit * float(private.sum()) / math.sqrt(1 - rho)
+        from_common = None
+        if rho > 0:
+            from_common = unit * float(self.common(features.mean(dim=2))) / math.sqrt(rho)
+        return from_private, from_common
 
     def batch(self, count, generator, binary):
         segments = self.case.segments
@@ -129,11 +159,11 @@ class Integrand(nn.Module):
         return target, stochastic_integral
 
 
-def fit(case, binary, steps, batch_size, validation_paths, seed):
+def fit(case, binary, steps, batch_size, validation_paths, seed, arch="mlp", with_delta=False):
     torch.manual_seed(seed)
     generator = torch.Generator().manual_seed(seed + 100)
     validation_generator = torch.Generator().manual_seed(seed + 1000)
-    net = Integrand(case, binary)
+    net = Integrand(case, binary, arch)
     optimizer = torch.optim.Adam(net.parameters(), lr=0.003)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=0.0003)
     start = time.perf_counter()
@@ -162,7 +192,12 @@ def fit(case, binary, steps, batch_size, validation_paths, seed):
         raw = torch.cat(raw).double()
         held_out = torch.cat(held_out).double()
         price = float(net.price) * net.scale
+        extra = {}
+        if with_delta:
+            from_private, from_common = net.initial_delta()
+            extra = {"delta_private": from_private, "delta_common": from_common}
         return {
+            **extra,
             "learned_price": price,
             "held_out_control_variate_price": float(held_out.mean()),
             "held_out_control_variate_se": float(held_out.std() / math.sqrt(validation_paths)),

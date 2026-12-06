@@ -34,3 +34,24 @@ jobs:
 
       - name: Tests (no network)
         run: uv run pytest -m "not network" --cov=derivkit --cov-report=term-missing
+
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-research.txt
+
+      - name: Install (CPU torch)
+        run: pip install -r requirements-research.txt --extra-index-url https://download.pytorch.org/whl/cpu
+
+      - name: Lint research code
+        run: ruff check research && ruff format --check research
+
+      - name: Research tests (no network; data-dependent tests skip without local panels)
+        run: python -m pytest -q -m "not network" research/tests

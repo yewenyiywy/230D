@@ -1,6 +1,6 @@
 # Reproduce the research paper
 
-[Research paper (PDF)](report/paper.pdf) · [Markdown source](report/paper.md) · [Data sources and sampling](DATA.md)
+[Research paper (PDF)](report/paper.pdf) · [Markdown source](report/paper.md) · [MLP vs KAN and delta supplement](report/kan_delta.md) · [Data sources and sampling](DATA.md)
 
 The research covers the synthetic solver benchmark, Deribit-to-Kalshi BTC pricing, the BTC–ETH dependence experiment, same-close SPXW-to-Kalshi pricing, and Polymarket’s eight-coin rankings. The experiments reuse the existing `derivkit` payoffs, calibration and replication code.
 
@@ -42,6 +42,7 @@ A fresh checkout runs the library and model-level tests. The data-dependent test
 
 ## Versioned outputs
 
+- [MLP against KAN: prices, deltas and hedging error](empirical_results/kan_delta.json)
 - [Synthetic solver statistics](empirical_results/synthetic.json) and [digital curve approximation summary](empirical_results/digital_bsde_curve_summary.json)
 - [Kalshi BTC snapshot results](empirical_results/btc_summary.json) and [supplemental trade results](empirical_results/trade_based_summary.json)
 - [BTC–ETH simulated dependence scenarios](empirical_results/basket_scenarios.csv)
