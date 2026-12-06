@@ -83,7 +83,7 @@ def decorator(canvas, doc):
     canvas.line(doc.leftMargin, 43, width - doc.rightMargin, 43)
     canvas.setFont("DejaVu", 7.5)
     canvas.setFillColor(GREY)
-    canvas.drawString(doc.leftMargin, 28, "PRICING PREDICTION-MARKET DIGITALS")
+    canvas.drawString(doc.leftMargin, 28, "DEEP BSDE PRICING WITH MLP AND KAN NETWORKS")
     canvas.drawRightString(width - doc.rightMargin, 28, str(doc.page))
 
 

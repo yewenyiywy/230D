@@ -1,73 +1,96 @@
-# Exchange-Traded Options and Prediction-Market Prices
+# Deep BSDE Pricing with MLP and KAN Networks
 
-**Evidence from Bitcoin digitals, S&P 500 index contracts, and crypto return rankings**
+**Benchmarks, Greeks, and an application to prediction-market digitals**
 
-MFE 230D research project · December 2026
+MFE 230D research project · Lex Qiu, Wenyi Ye, Aditya Aryan · December 2026
 
 ## Abstract
 
-We study how exchange-traded options inform valuations for $1 prediction-market contracts. We distinguish numerical error, settlement mismatch, and uncertainty about the joint distribution. In a controlled simulation of 1-, 10-, and 100-asset payoffs, an independently specified deep backward stochastic differential equation (Deep BSDE) solver reproduces analytical or Monte Carlo references. For the 100-asset digital, its mean absolute price error is 0.10¢ and direct terminal Monte Carlo is faster. We then price 154 Kalshi Bitcoin thresholds from Deribit option snapshots, 93 additional Bitcoin contracts from option trades, and 224 Kalshi S&P 500 contracts from PM-settled SPXW options. On holdout threshold quotes, mean absolute midpoint errors are 2.35¢ for the Bitcoin smile model and 0.70¢ for the S&P 500 smile model. The corresponding median call-spread bands are 100¢ and 9¢, and all eligible bid/ask intervals overlap their bands. The venue-specific Bitcoin settlement definitions change five realized payouts in the snapshot sample. A hypothetical BTC–ETH digital shows substantial correlation sensitivity. In seven listed Polymarket crypto rankings, a hybrid model and the observed-leader rule both select zero of four holdout winners five days out and all four six hours out. Sparse trading and small holdouts limit inference about pricing and execution.
+We compare a deep backward stochastic differential equation (Deep BSDE) solver with traditional pricing methods, using two networks of equal size inside the solver: a multi-layer perceptron (MLP) and a Kolmogorov–Arnold network (KAN). On calls and $1 digitals written on 1, 10 and 100 assets, both networks price within 0.4% of analytical or Monte Carlo references, and the price does not separate them. The delta does. With time-varying volatility in 100 dimensions, the delta read from the solver is about 20% too high after 400 training steps for both networks, although the price is within 0.4%. After 2,000 steps the KAN's error falls to 2–5% and the MLP's stays near 20%. The KAN also leaves less hedging error in eleven of twelve comparisons, and takes two to three and a half times as long to train. Direct Monte Carlo remains far faster than either network for these terminal payoffs. We then use the same pricing tools on real contracts: 154 Kalshi Bitcoin thresholds priced from Deribit options and 224 Kalshi S&P 500 contracts priced from SPXW options. A smile-consistent digital is within 0.70¢ of Kalshi's S&P 500 threshold midpoints on holdout dates, and every Kalshi bid/ask interval overlaps its call-spread band. Small holdouts and missing execution data limit inference about trading.
 
-**Keywords** · Digital options, prediction markets, implied distributions, static replication, Deep BSDE, basket dependence
+**Keywords** · Deep BSDE, Kolmogorov–Arnold networks, Greeks, digital options, static replication, prediction markets
 
 ## 1. Introduction
 
-A threshold contract pays $1 if its reference value ends above a specified level. Its payoff matches a European cash-or-nothing call when the reference, observation time, and settlement rules coincide. Listed call prices can therefore supply a benchmark with direct financial interpretation. An index digital inherits the market’s pricing of the constituent basket through index options. A crypto ranking contract requires a joint distribution of the individual assets even when options reveal some marginal distributions.
+Closed forms and Monte Carlo simulation price most standard derivatives well. Pricing and hedging become harder when a payoff depends on many correlated assets, and neural solvers for the pricing equation have been proposed as a scalable alternative. Our research question is how Deep BSDE models with MLP and KAN networks compare with traditional methods in pricing accuracy, computational cost, scalability, and the accuracy of the hedge ratios they imply.
 
-We use three experiments to identify distinct sources of error. First, a simulated diffusion gives a known model against which to test the numerical solver. Second, we compare option-implied prices with actual threshold and range quotes and independently resolve the cash payouts. Third, we vary the dependence assumption for a two-asset digital and evaluate a joint model on listed eight-asset ranking events. The distinction between matching a venue’s quote and predicting one realized outcome runs throughout. [Zhou (2025)](https://ssrn.com/abstract=5846680) · [Han, Jentzen and E (2018)](https://www.pnas.org/doi/10.1073/pnas.1718942115)
+We answer it in two stages. Section 3 is a controlled benchmark where the model is known and exact references exist, so numerical error can be isolated and the two networks compared like for like. Sections 4 and 5 apply the pricing tools to prediction-market contracts, which are cash-or-nothing digitals, where the additional sources of error are settlement mismatch and uncertainty about the joint distribution. Our benchmark follows Zhou's settings; KAN and MLP networks inside a BSDE hedger were compared for basket options by Handal and Hirano, and we add digitals, time-varying volatility and an application to quoted contracts. [Han, Jentzen and E (2018)](https://www.pnas.org/doi/10.1073/pnas.1718942115) · [Zhou (2025)](https://ssrn.com/abstract=5846680) · [Liu et al. (2024)](https://arxiv.org/abs/2404.19756) · [Handal and Hirano (2026)](https://arxiv.org/abs/2601.11097)
 
-<!-- pagebreak -->
+## 2. Methods
 
-## 2. Data and Methods
+### 2.1 The Deep BSDE solver
 
-### 2.1 Single-reference digitals and range contracts
+The discounted price of a European payoff is a martingale, so the discounted payoff equals the initial price plus a stochastic integral against the driving Brownian motions. The solver treats the initial price as a trainable number and the integrand as a network of time and the current prices. It simulates paths, accumulates the integral over 40 or 50 time steps, and minimises the mean squared gap to the discounted payoff. The fitted integrand is the hedge: at each step it equals delta times price times volatility. A symmetric design shares one network across assets and gives one control to the common shock and one to each idiosyncratic shock. [Han, Jentzen and E (2018)](https://www.pnas.org/doi/10.1073/pnas.1718942115)
 
-For a terminal reference value S and strike K, the digital pays 1{S > K}. If the call-price curve C is differentiable in K, its digital value is −∂C/∂K. Under flat-volatility Black–76 the same value is D Φ(d₂), where D is the discount factor, d₂ = [log(F/K) − σ²T/2] / (σ√T), F is the forward and T is time to expiry. We use D = 1 over the short empirical horizons. A range is valued by differencing the lower and upper threshold digitals. For quoted bounds we use the contract’s threshold convention and reference tick size. Strike derivatives of fitted SVI call prices account for the implied volatility smile. Call spreads form ramp payoffs that bound digitals conditional on shared settlement. Their costs use the appropriate bid or ask on each leg. [Breeden and Litzenberger (1978)](https://doi.org/10.1086/296025) · [Gatheral and Jacquier (2014)](https://arxiv.org/abs/1204.0646)
+### 2.2 Two networks of equal size
 
-For BTC we take Deribit inverse option snapshots immediately before 07:30 UTC for expiry at 08:00 UTC. The primary calibration uses the reported forward and mark implied volatilities. The independent print-based sample uses near-expiry option IV and the last eligible trade-time index. Kalshi quotes are held out from calibration. The relevant Kalshi contracts settle on a 60-second BRTI mean, while Deribit settles using a 30-minute average on a different index. A separate specification shifts the digital threshold using earlier observed venue differences over a 180-day window. [Kalshi crypto settlements](https://help.kalshi.com/en/articles/13823838-crypto-markets) · [Tardis replay API](https://docs.tardis.dev/api/http-api-reference) · [Deribit inverse options](https://support.deribit.com/hc/en-us/articles/31424939096093-Inverse-Options)
+The MLP has two hidden layers of width 32 with SiLU activations (1,251 parameters in total). The KAN has two layers of width 10; every connection carries its own learnable function of one variable, a cubic B-spline on five intervals plus a SiLU term (1,213 parameters). Everything else is identical: loss, Adam optimiser with cosine decay, batch size 128, and ten seeds per case. [Liu et al. (2024)](https://arxiv.org/abs/2404.19756)
 
-For the S&P 500, we match a pinned archive of PM-settled SPXW chains to Kalshi closing contracts on the same day. We use the quote timestamp carried in the data. The preceding Kalshi quote candle can be up to 30 minutes before the matching minute. The chain gives the forward via near-money put–call parity and volatility from out-of-the-money option mids. We reconcile Kalshi’s realized close and payouts with the official S&P 500 close published through FRED. The archive supplies a chain timestamp, while per-leg timestamps and execution data are unavailable. [Cboe contract terms](https://www.cboe.com/tradable-products/sp-500/spx-options/spx-specifications/) · [SPX archive](https://github.com/navnoorthapar/vol-system-dashboard/tree/52cffed502939ec22099d2f9eb00a226773ccd72/data_store/options/cboe) · [FRED SP500](https://fred.stlouisfed.org/series/SP500)
+### 2.3 Benchmark cases and references
 
-### 2.2 Basket and ranking contracts
+Calls and $1 digitals on the arithmetic average of 1, 10 and 100 assets, with strike and starting prices of 100, one year to expiry and a 5% rate. Volatility is 20% in the one- and ten-asset cases (correlation 0.3 for ten assets). The 100-asset case has correlation 0.2 and volatility 0.20 + 0.05 sin(2πt). Prices are checked against Black–Scholes in one dimension and Monte Carlo otherwise. [Zhou (2025), equations 7–8 and table 4](https://ssrn.com/abstract=5846680)
 
-For BTC–ETH we use the option-implied flat volatilities and forwards as lognormal marginals, link the two shocks with a Gaussian copula, and vary correlation. We run 250,000 paired draws per case with common random numbers. For Polymarket we condition on the weekly returns accrued by each decision time and simulate 160,000 joint terminal draws. The historical model fits 28 days of hourly returns. The hybrid substitutes qualifying Deribit trade IV for BTC or ETH and uses the same 75% historical correlation plus 25% identity estimator. The other six coins retain historical volatilities. Settlement uses Binance spot for seven coins, the HYPEUSDT perpetual for Hyperliquid, the specified two-decimal return comparison, and the alphabetical tiebreak. [Binance public data](https://github.com/binance/binance-public-data) · [Polymarket event](https://polymarket.com/event/best-performing-coin-week-of-november-9-2026)
+Delta is the sum of the per-asset deltas at time 0: the price change when every starting price rises by $1. The solver does not output it, so we read it from the first-step controls. Reference deltas are exact in one dimension. For baskets we condition on the idiosyncratic shocks, which makes the basket lognormal in the common shock and the delta closed-form inside the expectation; for the 100-asset call this gives 0.7211 against 0.7213 by bump-and-revalue.
 
-Threshold and range metrics average within expiry date, then across dates. The BTC holdout starts September 1 and the SPX holdout starts November 9, 2026. Ranking scores weight each week equally, with weeks starting November 2 and later held out. Midpoint MAE measures quote agreement. The Brier score measures squared distance from realized outcomes, summed across the eight mutually exclusive outcomes for rankings.
+## 3. Numerical Experiments
 
-<!-- pagebreak -->
+### 3.1 Prices do not separate the networks
 
-## 3. Controlled Solver Benchmark
+Table 1. Mean absolute price error across ten seeds, as a percentage of the reference.
 
-We reproduce Zhou’s normalized diffusion settings with a starting price and strike of 100, maturity of one year, and a 5% risk-free rate. The 10-asset basket has volatility 20% and equicorrelation 0.3. The 100-asset basket has correlation 0.2 and volatility σ(t) = 0.20 + 0.05 sin(2πt). We use the arithmetic-average call and introduce a $1 digital with the same threshold. Black–Scholes provides the one-dimensional reference. Exact terminal simulation with 500,000 independent antithetic pairs provides the basket references. [Zhou (2025), equations 7–8 and table 4](https://ssrn.com/abstract=5846680)
+| Payoff, assets | Reference | MLP, 400 steps | KAN, 400 steps | MLP, 2,000 steps | KAN, 2,000 steps |
+| --- | --- | --- | --- | --- | --- |
+| Call, 1 | 10.4506 | 0.11% | 0.12% | 0.13% | 0.11% |
+| Call, 10 | 7.5723 | 0.14% | 0.12% | 0.12% | 0.08% |
+| Call, 100 | 6.5559 | 0.11% | 0.11% | 0.17% | 0.12% |
+| Digital, 1 | 0.5323 | 0.24% | 0.19% | 0.15% | 0.11% |
+| Digital, 10 | 0.6057 | 0.29% | 0.26% | 0.22% | 0.23% |
+| Digital, 100 | 0.6555 | 0.35% | 0.34% | 0.18% | 0.20% |
 
-We represent the discounted payoff as the initial value plus a discretized stochastic integral. The loss is the mean squared terminal error. A time-conditioned symmetric network supplies the controls for the common and idiosyncratic Brownian shocks. We use 40 time steps in one dimension, 50 otherwise, and 400 optimization steps per run with batches of 128 and three fixed seeds. The implementation follows the terminal-loss approach. Zhou also describes a PDE-residual loss and reports multiple configurations, so the benchmark is an independent numerical reproduction. [Han, Jentzen and E (2018)](https://www.pnas.org/doi/10.1073/pnas.1718942115)
+Every error is below 0.4% and does not grow with dimension. Paired tests across seeds find no difference between the networks in ten of the twelve cells (Wilcoxon p > 0.05); in the other two the KAN is ahead by 0.03–0.04 percentage points. With the same seed both networks see the same simulated paths, and that sampling noise dominates the price.
 
-Table 1. Reference value and mean terminal-loss fit across three seeds. Units are dollars per payoff unit.
+### 3.2 Deltas and hedging error do
 
-| Payoff | Assets | Reference | Mean fit | Mean absolute error |
-| --- | --- | --- | --- | --- |
-| Call | 1 | 10.45058 | 10.45683 | 0.01278 |
-| Digital | 1 | 0.53232 | 0.53264 | 0.00260 |
-| Call | 10 | 7.56277 | 7.55772 | 0.00505 |
-| Digital | 10 | 0.60586 | 0.60425 | 0.00161 |
-| Call | 100 | 6.55308 | 6.55064 | 0.00929 |
-| Digital | 100 | 0.65550 | 0.65511 | 0.00098 |
+Table 2. Mean absolute delta error at time 0 across ten seeds, as a percentage of the reference delta.
 
-![Solver error by payoff, basket size and training seed](figures/solver_benchmarks.png)
+| Payoff, assets | Reference delta | MLP, 400 steps | KAN, 400 steps | MLP, 2,000 steps | KAN, 2,000 steps |
+| --- | --- | --- | --- | --- | --- |
+| Call, 1 | 0.6368 | 0.7% | 0.5% | 0.5% | 0.8% |
+| Call, 10 | 0.6814 | 0.9% | 0.7% | 0.7% | 0.7% |
+| Call, 100 | 0.7211 | 22.6% | 19.1% | 19.4% | 2.2% |
+| Digital, 1 | 0.0188 | 2.7% | 6.0% | 6.2% | 4.4% |
+| Digital, 10 | 0.0293 | 1.9% | 3.3% | 6.1% | 1.9% |
+| Digital, 100 | 0.0363 | 19.5% | 18.8% | 23.1% | 5.0% |
 
-Figure 1. Each point is a training seed. Errors use the exact or simulation reference from Table 1. For the 100-asset digital the average fit took 106 seconds per seed and the direct Monte Carlo reference took 1.32 seconds on the same CPU.
+In the 100-asset cases the price is right and the delta is not: after 400 steps both networks overstate it by about 20% in every seed. Training five times longer leaves the MLP where it was (+19% for the call, +23% for the digital) and brings the KAN to within 2–5%, in all ten seeds for both payoffs (p = 0.002). Call deltas in one and ten dimensions are within 1% for both networks. Digital deltas are noisier, and at 400 steps the MLP is closer in the one- and ten-asset cases.
 
-For empirical pricing, a separate monotone network learns the normalized flat-volatility digital curve under Brownian dynamics. Its mean absolute difference from the exact CDF is 0.43¢ over d₂ in [−4, 4]. We apply the trained curve to empirical d₂ values. It shares the Black–76 inputs and tests approximation error under a common model.
+![Delta error and hedging error by case, network and training length](figures/kan_delta.png)
 
-<!-- pagebreak -->
+Figure 1. Left: delta error from Table 2. Right: standard deviation of the hedged payoff over the unhedged payoff on 4,096 held-out paths; lower is better.
 
-## 4. Empirical Results for Kalshi
+Hedging error measures the control along whole paths. The KAN's hedged standard deviation is lower than the MLP's in eleven of twelve comparisons, significantly so in all but the ten-asset digital at 2,000 steps. At 2,000 steps the gap is 25% for the ten-asset call and 34% for the 100-asset call. Digitals remain hard for both: hedging removes 81–91% of a call's standard deviation but only 41–63% of a digital's, because the payoff jumps at the strike.
 
-The matched BTC sample has 154 contracts on ten dates, with 85 two-sided comparisons. On the 27 holdout comparisons across three dates, Black–76, Deep BSDE and SVI are within 2.39¢, 2.20¢ and 2.35¢ of the midpoint, respectively. The basis mixture gives 3.53¢. Changing the reference from Kalshi’s settlement to Deribit’s would flip five of 154 payouts, including two in the holdout. The median holdout band is 100¢. In the 93-contract supplemental trade sample over 31 additional dates, the holdout midpoint MAE is 9.65¢ over 15 contracts on five dates, with a median input age of 229 seconds.
+### 3.3 Cost and scaling
 
-All 224 SPX contract outcomes and index closes reconcile with the official close. The 66 two-sided holdout thresholds have a median quote lag of 11 seconds and a 9¢ median call-spread band. SVI is closest to the threshold midpoint at 0.70¢. Black–76 is closest for ranges at 1.60¢. Across all 176 comparable SPX quotes and 85 comparable BTC quotes, every bid/ask interval overlaps its respective call-spread band. The difference in band width is descriptive because maturity, strike spacing and liquidity also differ.
+Training time grows with dimension for both networks, from 5 seconds to 29 seconds per 2,000-step fit for the MLP on a GPU and from 10 to 98 seconds for the KAN. The KAN is 1.9–3.5 times slower at equal steps. We did not run an equal-time comparison; in a single-seed check the MLP's 10-asset delta under time-varying volatility also converged, after 8,000 steps. Neither network competes with direct simulation for these payoffs: on one CPU, the 100-asset digital took 106 seconds to fit and 1.3 seconds to price by Monte Carlo with 500,000 antithetic pairs. A European payoff under known dynamics is a plain expectation, which is the case Monte Carlo handles best. The solver's advantage is the hedge it returns along every path, and nonlinear problems where the expectation is not available.
 
-Table 2. Holdout midpoint MAE in cents per $1. Each quote count refers to the comparison subset.
+### 3.4 What the networks learned
+
+![Learned delta against spot, KAN edge functions, and delta through time](figures/kan_interpret.png)
+
+Figure 2. Top: one-asset delta against the spot price at two dates, with the exact Black–Scholes delta, and the KAN's first-layer functions of the price. Bottom: at-the-money delta through time for a ten-asset call with the 100-asset case's volatility path, after short and long training. One seed.
+
+The solver's control can be inspected directly. In one dimension both networks recover the shape of the call delta. For the digital, whose delta is a narrowing bump at the strike, the KAN follows the peak near expiry (0.056 against an exact 0.063 at t = 0.9) and the MLP flattens it (0.044); the KAN's error over spots 85–120 is about a third of the MLP's. The KAN is rougher far from the strike, where few training paths go.
+
+The bottom panels explain Table 2. After 400 steps the learned delta is too high where volatility is low and too low where it is high, for both networks: the control has not yet learned the volatility's time pattern, and the delta at time 0 inherits that error. The price is unaffected because it depends on the total variance, not its timing. A KAN connection is a function of one variable and can be plotted; here the first-layer functions of the price are smooth and nearly linear, so the curvature of the delta is built in the second layer. The plots show where the network puts its capacity; they do not yield a closed-form rule.
+
+## 4. Application: Kalshi Digitals Priced from Listed Options
+
+A Kalshi threshold contract pays $1 if its reference ends above a level, which is a cash-or-nothing call when reference, time and settlement rule coincide. Its value is −∂C/∂K, the strike derivative of the call price. We price it three ways: flat-volatility Black–76, the Deep BSDE digital curve (an MLP solver trained on the normalised problem, within 0.43¢ of the exact curve), and a smile-consistent digital from fitted SVI. Ranges are differences of thresholds. Call spreads at listed strikes, bought at the ask and sold at the bid, give a model-free band. [Breeden and Litzenberger (1978)](https://doi.org/10.1086/296025) · [Gatheral and Jacquier (2014)](https://arxiv.org/abs/1204.0646)
+
+For BTC we use Deribit option snapshots just before 07:30 UTC for the 08:00 UTC expiry; Kalshi settles on a 60-second BRTI mean and Deribit on a 30-minute average of its own index. For the S&P 500 we match PM-settled SPXW chains to Kalshi contracts on the same close, with the forward from put–call parity. Kalshi quotes are never used in calibration. The BTC holdout starts September 1 and the SPX holdout November 9, 2026. [Kalshi crypto settlements](https://help.kalshi.com/en/articles/13823838-crypto-markets) · [Cboe contract terms](https://www.cboe.com/tradable-products/sp-500/spx-options/spx-specifications/) · [SPX archive](https://github.com/navnoorthapar/vol-system-dashboard/tree/52cffed502939ec22099d2f9eb00a226773ccd72/data_store/options/cboe)
+
+Table 3. Holdout mean absolute error against Kalshi midpoints, in cents per $1.
 
 | Contract group | Quotes / dates | Black–76 | Deep BSDE | SVI |
 | --- | --- | --- | --- | --- |
@@ -77,44 +100,36 @@ Table 2. Holdout midpoint MAE in cents per $1. Each quote count refers to the co
 
 ![Holdout midpoint errors by model and prediction-market contract group](figures/market_quote_errors.png)
 
-Figure 2. Midpoint agreement varies with the payoff. The Deep BSDE curve approximates flat-volatility Black–76. The smile gains on SPX thresholds do not carry over to SPX ranges.
+Figure 3. The Deep BSDE curve reproduces flat-volatility Black–76, as it should. The volatility smile matters for S&P 500 thresholds and not for ranges.
 
-Midpoint fit and outcome accuracy differ. On the SPX threshold holdout, SVI’s Brier score is 0.3543, compared with 0.3234 for Black–76 and 0.3519 for Kalshi midpoints. With a short date holdout and dependent strikes, these estimates offer limited evidence of a persistent ranking.
+The network adds nothing here beyond the model it approximates; the gain comes from the smile. All 224 SPX outcomes reconcile with the official close, and the median call-spread band is 9¢ on SPX against 100¢ on BTC, where listed strikes are too coarse to bound a threshold. Across 176 SPX and 85 BTC two-sided quotes, every Kalshi bid/ask overlaps its band, so we observe no model-free arbitrage. Settlement matters: valuing BTC contracts on Deribit's reference would flip five of 154 payouts. Fit to quotes is not forecast accuracy: on SPX thresholds the Brier scores are 0.354 for SVI, 0.323 for Black–76 and 0.352 for Kalshi midpoints, on six dates.
 
-<!-- pagebreak -->
+## 5. Dependence
 
-## 5. Dependence and Crypto Rankings
-
-On December 1, the hypothetical $1 equal-weight BTC–ETH digital for an average return above +0.20% ranges from 8.26¢ to 23.41¢ as the assumed correlation moves from −0.50 to +0.90. For a zero threshold, the average-return digital varies from 47.82¢ to 48.78¢, while the price of requiring both assets to rise spans 15.53¢ to 41.66¢. Contract design determines how much the unobserved joint law can matter.
+Multi-asset digitals need a joint distribution that single-asset options do not reveal. With option-implied lognormal marginals and a Gaussian copula, a hypothetical $1 BTC–ETH digital on an average return above +0.20% is worth 8.26¢ at correlation −0.50 and 23.41¢ at +0.90. At a zero threshold the same digital moves only from 47.82¢ to 48.78¢, while requiring both assets to rise spans 15.53¢ to 41.66¢.
 
 ![BTC–ETH digital value against assumed correlation for three thresholds](figures/basket_dependence.png)
 
-Figure 3. Option-implied flat marginal parameters stay fixed across scenarios. Correlation changes the +0.20% digital more than the at-the-money average-return digital in this snapshot.
+Figure 4. Marginals stay fixed; only the assumed correlation changes.
 
-The model produces prices for all eight outcomes in each of seven settled Polymarket weeks. Every independently reconstructed winning coin matches the payout. In the four-week holdout, both the hybrid model and the current-leader baseline pick 0/4 winners five days out and 4/4 six hours out. The historical-volatility specification records slightly better Brier scores at both horizons. The CLOB observations fail the complete-ladder consistency screen. Six qualifying trade comparisons across two weeks remain at the six-hour cutoff, including one holdout comparison.
-
-![Holdout multiclass Brier scores for historical, hybrid, and uniform ranking models](figures/ranking_holdout.png)
-
-Figure 4. Lower Brier scores indicate closer agreement with realized winners. The two volatility specifications deliver nearly identical scores within each horizon. At six hours, the gains over the uniform baseline coincide with agreement with the current leader.
-
-<!-- pagebreak -->
+We also priced seven settled Polymarket weekly rankings of eight coins by simulating joint returns. In the four holdout weeks the model and a pick-the-current-leader rule both chose 0 of 4 winners five days out and 4 of 4 six hours out, so the model added nothing measurable. Sparse trading left six usable price comparisons.
 
 ## 6. Discussion and Conclusion
 
-The synthetic and empirical components answer different questions. With dynamics fixed, the neural solver recovers the call and digital references, while direct simulation gives faster terminal prices. In contemporaneous market comparisons, implied volatility skew can improve threshold quote agreement. A close indicative price alone says little about attainable hedge costs. The 100¢ BTC bands and 9¢ SPX bands show the practical importance of the available strikes and observed bid/ask spreads.
+On the four criteria of our question: both networks match traditional prices to within 0.4% in up to 100 dimensions; neither matches the cost of Monte Carlo for a terminal payoff; error does not grow with dimension, but training time does; and the hedge ratio is where the comparison is decided. An accurate price did not guarantee an accurate delta. Under time-varying volatility the KAN learned the control in fewer steps than the MLP and hedged better, at two to three and a half times the training time.
 
-Matching nominal expiry also leaves settlement risk. BTC contracts quote a reference that differs from the Deribit delivery statistic, and the observed payout flips confirm that the difference can be material around a threshold. The SPX sample shares the official index close, but archival timestamps do not establish synchronously fillable legs. We observe no disjoint intervals in either sample and have no execution evidence.
-
-The ranking exercise highlights a separate identification issue. Marginal data and simulated terminal paths yield a conditional valuation. The dependence matrix, limited option coverage beyond BTC and ETH, and sparse prediction-market liquidity remain binding constraints. The last-six-hour forecasts mostly reflect returns already realized. Larger date samples, tighter synchronization and exposure-specific joint calibration would allow stronger comparisons.
+Several limits apply. The KAN used one configuration, and the comparison holds steps equal, not time. Deltas are checked at time 0 only; the hedged standard deviation is the only path-level measure. The interpretability plots use one seed. The benchmark payoffs are linear problems that favour Monte Carlo; a nonlinear case such as different borrowing and lending rates would test the solver where it has no simple competitor. In the market application, holdouts cover three to six dates, option timestamps do not prove that legs were fillable together, and the KAN has not been applied to the Kalshi panels.
 
 ## Reproducibility and data availability
 
-The repository contains the independent solver, market collectors, point-in-time filters, result summaries, publication figures and tests. Raw and row-level source market records are collected locally. The saved aggregate results and simulated output are sufficient to render this paper offline. Input hashes and source revisions accompany the collectors so a rerun can distinguish a changed archive from a changed model.
+The repository contains the solver, both networks, the benchmark runs (ten seeds, 400 and 2,000 steps, run on a Colab GPU), market collectors, result summaries, figures and tests. Raw market records are collected locally; saved aggregates are sufficient to render this paper offline.
 
 ## References
 
 - [Breeden, D. T., and Litzenberger, R. H. (1978). Prices of state-contingent claims implicit in option prices. Journal of Business, 51(4), 621–651.](https://doi.org/10.1086/296025)
 - [Gatheral, J., and Jacquier, A. (2014). Arbitrage-free SVI volatility surfaces. Quantitative Finance, 14(1), 59–71.](https://arxiv.org/abs/1204.0646)
 - [Han, J., Jentzen, A., and E, W. (2018). Solving high-dimensional partial differential equations using deep learning. PNAS, 115(34), 8505–8510.](https://www.pnas.org/doi/10.1073/pnas.1718942115)
+- [Handal, R., and Hirano, M. (2026). KANHedge: Efficient hedging of high-dimensional options using Kolmogorov–Arnold network-based BSDE solver. arXiv:2601.11097.](https://arxiv.org/abs/2601.11097)
+- [Liu, Z., et al. (2024). KAN: Kolmogorov–Arnold Networks. arXiv:2404.19756.](https://arxiv.org/abs/2404.19756)
 - [Zhou, B. (2025). A Deep Learning Approach for Solving High-Dimensional Pricing and Risk Decision Models. SSRN working paper.](https://ssrn.com/abstract=5846680)
 - [Kalshi historical data](https://docs.kalshi.com/getting_started/historical_data) · [Deribit historical trades](https://docs.deribit.com/api-reference/market-data/public-get_last_trades_by_currency_and_time) · [Polymarket Data API](https://docs.polymarket.com/migrate/data-api-v1-to-v2)
