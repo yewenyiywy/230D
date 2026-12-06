@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import argparse
 import html
+import io
 import re
 from pathlib import Path
 
 from matplotlib import get_data_path
+from matplotlib.font_manager import FontProperties
+from matplotlib.mathtext import math_to_image
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import letter
@@ -19,6 +22,7 @@ from reportlab.platypus import (
     KeepTogether,
     PageBreak,
     Paragraph,
+    Preformatted,
     SimpleDocTemplate,
     Spacer,
     Table,
@@ -34,6 +38,7 @@ def register_fonts():
     folder = Path(get_data_path()) / "fonts" / "ttf"
     for name, suffix in (("DejaVu", ""), ("DejaVu-Bold", "-Bold"), ("DejaVu-Italic", "-Oblique")):
         pdfmetrics.registerFont(TTFont(name, str(folder / f"DejaVuSans{suffix}.ttf")))
+    pdfmetrics.registerFont(TTFont("DejaVu-Mono", str(folder / "DejaVuSansMono.ttf")))
     pdfmetrics.registerFontFamily(
         "DejaVu",
         normal="DejaVu",
@@ -71,6 +76,38 @@ def inline(text):
         else:
             rendered.append(html.escape(token))
     return "".join(rendered)
+
+
+def equation(source, width):
+    """Draw one display formula with matplotlib's TeX subset; ``\\tag{n}`` becomes its number."""
+    tag = re.search(r"\\tag\{([^}]+)\}", source)
+    tex = re.sub(r"\\tag\{[^}]+\}", "", source).strip()
+    buffer = io.BytesIO()
+    math_to_image(
+        f"${tex}$",
+        buffer,
+        dpi=400,
+        format="png",
+        color="#172949",
+        prop=FontProperties(size=10.5, math_fontfamily="cm"),
+    )
+    buffer.seek(0)
+    graphic = Image(buffer)
+    graphic.drawWidth = graphic.imageWidth * 72 / 400
+    graphic.drawHeight = graphic.imageHeight * 72 / 400
+    number = Paragraph(f"({tag.group(1)})" if tag else "", style("eqno", fontSize=8.6, alignment=2))
+    row = Table([[graphic, number]], colWidths=[width - 34, 34])
+    row.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (0, 0), 22),
+                ("TOPPADDING", (0, 0), (-1, -1), 2),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    return row
 
 
 def decorator(canvas, doc):
@@ -129,6 +166,7 @@ def report(source, target):
         "caption", fontSize=8.6, leading=12, spaceBefore=4, spaceAfter=5, fontName="DejaVu-Bold"
     )
     note = style("note", fontSize=7.8, leading=11, spaceAfter=10, textColor=GREY)
+    code = style("code", fontSize=7.9, leading=10.8, fontName="DejaVu-Mono")
     reference = style("reference", fontSize=8.0, leading=11, spaceAfter=3)
     cell = style("cell", fontSize=8.0, leading=11)
     header = style(
@@ -174,6 +212,30 @@ def report(source, target):
                 )
             )
             story.extend([box, Spacer(1, 9)])
+        elif block.startswith("$$") and block.endswith("$$"):
+            story.append(equation(" ".join(block[2:-2].split()), doc.width))
+        elif block.startswith("```"):
+            # Pseudocode: kept verbatim in a shaded box.
+            listing = Preformatted("\n".join(block.splitlines()[1:-1]), code)
+            box = Table([[listing]], colWidths=[doc.width])
+            box.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#eef5f5")),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                        ("TOPPADDING", (0, 0), (-1, -1), 8),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                    ]
+                )
+            )
+            group = [box, Spacer(1, 8)]
+            if (
+                story
+                and getattr(story[-1], "style", None) is not None
+                and story[-1].style.name == "table_caption"
+            ):
+                group.insert(0, story.pop())
+            story.append(KeepTogether(group))
         elif block.startswith("# "):
             story.append(Paragraph(inline(block[2:]), title))
         elif block.startswith("## "):
@@ -225,7 +287,7 @@ def report(source, target):
                 group.append(Paragraph(inline(blocks[index].removeprefix("Note. ")), note))
                 index += 1
             story.append(KeepTogether(group))
-        elif block.startswith("Table "):
+        elif block.startswith(("Table ", "Algorithm ")):
             keep = ParagraphStyle("table_caption", parent=caption, keepWithNext=True)
             story.append(Paragraph(inline(" ".join(block.splitlines())), keep))
         elif block.startswith("Note. "):
