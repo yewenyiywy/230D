@@ -19,6 +19,8 @@ import torch
 from scipy.special import ndtr
 from torch import nn
 
+from research.kan import kan_features
+
 
 @dataclass(frozen=True)
 class Case:
@@ -76,19 +78,27 @@ def monte_carlo(case, binary, pairs, seed):
 
 
 class Integrand(nn.Module):
-    """Shared time-conditioned MLP, with permutation symmetry across assets.
+    """Shared time-conditioned network, with permutation symmetry across assets.
 
     The common shock gets one control and each asset gets an idiosyncratic control.
     A symmetric architecture encodes the exchangeability of these equal-weight cases.
+    ``arch`` picks the feature network: the default MLP (width 32) or a KAN of width 10,
+    which has about the same number of parameters (1,190 against 1,184).
     """
 
-    def __init__(self, case, binary):
+    def __init__(self, case, binary, arch="mlp"):
         super().__init__()
         self.dimension = case.dimension
-        width = 32
-        self.features = nn.Sequential(
-            nn.Linear(3, width), nn.SiLU(), nn.Linear(width, width), nn.SiLU()
-        )
+        if arch == "mlp":
+            width = 32
+            self.features = nn.Sequential(
+                nn.Linear(3, width), nn.SiLU(), nn.Linear(width, width), nn.SiLU()
+            )
+        elif arch == "kan":
+            width = 10
+            self.features = kan_features(3, width)
+        else:
+            raise ValueError(f"unknown architecture {arch!r}")
         self.private = nn.Linear(width, 1)
         self.common = nn.Linear(width, 1)
         self.price = nn.Parameter(torch.tensor(0.0))
@@ -101,9 +111,36 @@ class Integrand(nn.Module):
         )
         self.case = case
 
+    def total_delta(self, step=0, log_price=0.0):
+        """Sum of the per-asset deltas at a time step, with every asset at 100 * exp(log_price).
+
+        Over one step the discounted price moves by the sum over assets of
+        exp(-r t) * delta_i * S_i * std * (sqrt(rho) * common + sqrt(1 - rho) * private_i).
+        Matching this to the learned controls gives one estimate from the private controls
+        and, when rho > 0, a second from the common control.
+        """
+        state = torch.full((1, 1, self.dimension), float(log_price), device=self.std.device)
+        clock = torch.full_like(state, float(self.clock[step]))
+        features = self.features(torch.stack((state, state, clock), dim=-1))
+        growth = math.exp(RATE * float(self.clock[step]))
+        spot = 100 * math.exp(log_price)
+        unit = self.scale * growth / (math.sqrt(self.case.segments) * spot * float(self.std[step]))
+        rho = self.case.correlation
+        private = self.private(features).squeeze(-1) / self.dimension
+        from_private = unit * float(private.sum()) / math.sqrt(1 - rho)
+        from_common = None
+        if rho > 0:
+            from_common = unit * float(self.common(features.mean(dim=2))) / math.sqrt(rho)
+        return from_private, from_common
+
+    def initial_delta(self):
+        return self.total_delta(0)
+
     def batch(self, count, generator, binary):
         segments = self.case.segments
-        innovations = torch.randn(count, segments, 1 + self.dimension, generator=generator)
+        innovations = torch.randn(
+            count, segments, 1 + self.dimension, generator=generator, device=self.std.device
+        )
         common, private = innovations[:, :, :1], innovations[:, :, 1:]
         correlated = (
             math.sqrt(self.case.correlation) * common
@@ -129,11 +166,22 @@ class Integrand(nn.Module):
         return target, stochastic_integral
 
 
-def fit(case, binary, steps, batch_size, validation_paths, seed):
+def fit(
+    case,
+    binary,
+    steps,
+    batch_size,
+    validation_paths,
+    seed,
+    arch="mlp",
+    with_delta=False,
+    device="cpu",
+    return_net=False,
+):
     torch.manual_seed(seed)
-    generator = torch.Generator().manual_seed(seed + 100)
-    validation_generator = torch.Generator().manual_seed(seed + 1000)
-    net = Integrand(case, binary)
+    generator = torch.Generator(device=device).manual_seed(seed + 100)
+    validation_generator = torch.Generator(device=device).manual_seed(seed + 1000)
+    net = Integrand(case, binary, arch).to(device)
     optimizer = torch.optim.Adam(net.parameters(), lr=0.003)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=0.0003)
     start = time.perf_counter()
@@ -159,10 +207,17 @@ def fit(case, binary, steps, batch_size, validation_paths, seed):
             )
             raw.append(target * net.scale)
             held_out.append((target - integral) * net.scale)
-        raw = torch.cat(raw).double()
-        held_out = torch.cat(held_out).double()
+        raw = torch.cat(raw).double().cpu()
+        held_out = torch.cat(held_out).double().cpu()
         price = float(net.price) * net.scale
+        extra = {}
+        if with_delta:
+            from_private, from_common = net.initial_delta()
+            extra = {"delta_private": from_private, "delta_common": from_common}
+        if return_net:
+            extra["net"] = net
         return {
+            **extra,
             "learned_price": price,
             "held_out_control_variate_price": float(held_out.mean()),
             "held_out_control_variate_se": float(held_out.std() / math.sqrt(validation_paths)),
