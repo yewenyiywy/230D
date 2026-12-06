@@ -111,18 +111,20 @@ class Integrand(nn.Module):
         )
         self.case = case
 
-    def initial_delta(self):
-        """Sum of the per-asset deltas at time 0, read off the first-step controls.
+    def total_delta(self, step=0, log_price=0.0):
+        """Sum of the per-asset deltas at a time step, with every asset at 100 * exp(log_price).
 
-        Over the first step the discounted price moves by the sum over assets of
-        delta_i * S_i * std_0 * (sqrt(rho) * common + sqrt(1 - rho) * private_i). Matching
-        this to the learned controls gives one estimate from the private controls and,
-        when rho > 0, a second from the common control.
+        Over one step the discounted price moves by the sum over assets of
+        exp(-r t) * delta_i * S_i * std * (sqrt(rho) * common + sqrt(1 - rho) * private_i).
+        Matching this to the learned controls gives one estimate from the private controls
+        and, when rho > 0, a second from the common control.
         """
-        state = torch.zeros(1, 1, self.dimension)
-        clock = torch.zeros_like(state)
+        state = torch.full((1, 1, self.dimension), float(log_price), device=self.std.device)
+        clock = torch.full_like(state, float(self.clock[step]))
         features = self.features(torch.stack((state, state, clock), dim=-1))
-        unit = self.scale / (math.sqrt(self.case.segments) * 100 * float(self.std[0]))
+        growth = math.exp(RATE * float(self.clock[step]))
+        spot = 100 * math.exp(log_price)
+        unit = self.scale * growth / (math.sqrt(self.case.segments) * spot * float(self.std[step]))
         rho = self.case.correlation
         private = self.private(features).squeeze(-1) / self.dimension
         from_private = unit * float(private.sum()) / math.sqrt(1 - rho)
@@ -131,9 +133,14 @@ class Integrand(nn.Module):
             from_common = unit * float(self.common(features.mean(dim=2))) / math.sqrt(rho)
         return from_private, from_common
 
+    def initial_delta(self):
+        return self.total_delta(0)
+
     def batch(self, count, generator, binary):
         segments = self.case.segments
-        innovations = torch.randn(count, segments, 1 + self.dimension, generator=generator)
+        innovations = torch.randn(
+            count, segments, 1 + self.dimension, generator=generator, device=self.std.device
+        )
         common, private = innovations[:, :, :1], innovations[:, :, 1:]
         correlated = (
             math.sqrt(self.case.correlation) * common
@@ -159,11 +166,22 @@ class Integrand(nn.Module):
         return target, stochastic_integral
 
 
-def fit(case, binary, steps, batch_size, validation_paths, seed, arch="mlp", with_delta=False):
+def fit(
+    case,
+    binary,
+    steps,
+    batch_size,
+    validation_paths,
+    seed,
+    arch="mlp",
+    with_delta=False,
+    device="cpu",
+    return_net=False,
+):
     torch.manual_seed(seed)
-    generator = torch.Generator().manual_seed(seed + 100)
-    validation_generator = torch.Generator().manual_seed(seed + 1000)
-    net = Integrand(case, binary, arch)
+    generator = torch.Generator(device=device).manual_seed(seed + 100)
+    validation_generator = torch.Generator(device=device).manual_seed(seed + 1000)
+    net = Integrand(case, binary, arch).to(device)
     optimizer = torch.optim.Adam(net.parameters(), lr=0.003)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, steps, eta_min=0.0003)
     start = time.perf_counter()
@@ -189,13 +207,15 @@ def fit(case, binary, steps, batch_size, validation_paths, seed, arch="mlp", wit
             )
             raw.append(target * net.scale)
             held_out.append((target - integral) * net.scale)
-        raw = torch.cat(raw).double()
-        held_out = torch.cat(held_out).double()
+        raw = torch.cat(raw).double().cpu()
+        held_out = torch.cat(held_out).double().cpu()
         price = float(net.price) * net.scale
         extra = {}
         if with_delta:
             from_private, from_common = net.initial_delta()
             extra = {"delta_private": from_private, "delta_common": from_common}
+        if return_net:
+            extra["net"] = net
         return {
             **extra,
             "learned_price": price,

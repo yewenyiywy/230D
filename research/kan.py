@@ -34,7 +34,8 @@ class KANLayer(nn.Module):
             (v**3, 3 * u**3 - 6 * u**2 + 4, -3 * u**3 + 3 * u**2 + 3 * u + 1, u**3), dim=-1
         ) * (inside / 6).unsqueeze(-1)
         index = cell.long().unsqueeze(-1) + torch.arange(4, device=x.device)
-        return torch.zeros(*x.shape, self.grid + 3, dtype=x.dtype).scatter(-1, index, local)
+        zeros = torch.zeros(*x.shape, self.grid + 3, dtype=x.dtype, device=x.device)
+        return zeros.scatter(-1, index, local)
 
     def forward(self, x):
         basis = self.basis(x).flatten(start_dim=-2)  # (..., inputs * coefficients)

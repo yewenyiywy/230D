@@ -25,6 +25,7 @@ import numpy as np
 from scipy.special import ndtr
 from scipy.stats import norm
 
+from research.kan import parameter_count
 from research.synthetic import CASES, DISCOUNT, RATE, Integrand, analytic_1d, fit, monte_carlo
 
 ARCHS = ("mlp", "kan")
@@ -37,15 +38,20 @@ def analytic_delta_1d(binary):
     return float(ndtr(d2 + 0.2))
 
 
-def conditional_reference(case, binary, paths, seed):
-    """(price, price se, total delta, delta se) by conditioning on idiosyncratic shocks."""
+def conditional_reference(case, binary, paths, seed, start=0.0):
+    """(price, price se, total delta, delta se) by conditioning on idiosyncratic shocks.
+
+    ``start`` is the valuation time, with every asset at 100 at that time.
+    """
     rng = np.random.default_rng(seed)
-    variance = case.variance(1)
+    variance = case.variance(1) - case.variance(start)
+    tau = 1 - start
+    discount = math.exp(-RATE * tau)
     s = math.sqrt(variance * case.correlation)
-    center = RATE - variance / 2
+    center = RATE * tau - variance / 2
     prices, deltas = [], []
-    for start in range(0, paths, 10_000):
-        n = min(10_000, paths - start)
+    for first in range(0, paths, 10_000):
+        n = min(10_000, paths - first)
         private = rng.standard_normal((n, case.dimension))
         for sign in (1.0, -1.0):
             a = np.exp(center + sign * math.sqrt(variance * (1 - case.correlation)) * private).mean(
@@ -53,12 +59,12 @@ def conditional_reference(case, binary, paths, seed):
             )  # basket / 100 with the common shock removed
             d = np.log(a) / s
             if binary:
-                prices.append(DISCOUNT * ndtr(d))
-                deltas.append(DISCOUNT * norm.pdf(d) / (100 * s))
+                prices.append(discount * ndtr(d))
+                deltas.append(discount * norm.pdf(d) / (100 * s))
             else:
                 grown = a * math.exp(s * s / 2)
-                prices.append(DISCOUNT * 100 * (grown * ndtr(d + s) - ndtr(d)))
-                deltas.append(DISCOUNT * grown * ndtr(d + s))
+                prices.append(discount * 100 * (grown * ndtr(d + s) - ndtr(d)))
+                deltas.append(discount * grown * ndtr(d + s))
     p, dl = np.concatenate(prices), np.concatenate(deltas)
     return (
         float(p.mean()),
@@ -117,10 +123,12 @@ def main():
     parser.add_argument("--validation-paths", type=int, default=4096)
     parser.add_argument("--reference-paths", type=int, default=200_000)
     parser.add_argument("--seeds", type=int, nargs="+", default=[230, 231, 232])
+    parser.add_argument("--device", default="cpu", help="cpu or cuda (GPU random streams differ)")
     args = parser.parse_args()
     import torch
 
-    torch.set_num_threads(2)
+    if args.device == "cpu":
+        torch.set_num_threads(2)
     rows = []
     for dim in args.dimensions:
         case = CASES[dim]
@@ -132,7 +140,7 @@ def main():
                 plain, plain_se = monte_carlo(case, binary, 100_000, 77 + dim)
                 assert abs(plain - ref_price) < 5 * math.hypot(plain_se, ref_price_se)
             for arch in ARCHS:
-                params = sum(p.numel() for p in Integrand(case, binary, arch).parameters())
+                params = parameter_count(Integrand(case, binary, arch))
                 for seed in args.seeds:
                     start = time.perf_counter()
                     result = fit(
@@ -144,6 +152,7 @@ def main():
                         seed,
                         arch=arch,
                         with_delta=True,
+                        device=args.device,
                     )
                     sqrt_n = math.sqrt(args.validation_paths)
                     rows.append(

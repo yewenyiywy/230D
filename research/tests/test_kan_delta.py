@@ -92,3 +92,20 @@ def test_summary_groups_by_case_and_architecture():
     assert summary[0]["price_mae"] == pytest.approx(0.2)
     assert summary[0]["delta_relative_mae"] == pytest.approx(0.04)
     assert summary[0]["delta_common_mae"] is None
+
+
+def test_time_dependent_references_and_delta_readout():
+    from research.kan_interpret import black_scholes_delta
+
+    for binary in (False, True):
+        assert black_scholes_delta(100.0, 0.0, binary) == pytest.approx(analytic_delta_1d(binary))
+    at_zero = conditional_reference(CASES[10], False, 20_000, 3)
+    assert conditional_reference(CASES[10], False, 20_000, 3, start=0.0) == at_zero
+    later = conditional_reference(CASES[10], False, 20_000, 3, start=0.9)
+    assert later[0] < at_zero[0]  # less time value
+    assert 0.5 < later[2] < at_zero[2]  # at-the-money delta falls towards one half
+
+    net = Integrand(CASES[10], False, "kan")
+    with torch.no_grad():
+        assert net.total_delta(0) == net.initial_delta()
+        assert net.total_delta(25, 0.1) != net.total_delta(0)
