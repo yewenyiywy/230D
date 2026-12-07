@@ -19,6 +19,24 @@ python -m pytest -q -m 'not network' tests research/tests
 
 The paper renderer uses checked-in aggregate statistics and simulated model output. The Markdown narrative and numerical tables describe the archived run. Rebuilding figures after changing the analysis inputs may require updating the narrative and tables as well.
 
+## Deep BSDE experiments (Section 4)
+
+Each job writes JSON (and hedge P&L arrays) to `empirical_results/bsde/`. Jobs are independent processes, so they can run in parallel; run the Monte Carlo baselines alone for clean timings.
+
+```sh
+# Experiment 1: values and deltas at future nodes, d in 10 50, seeds 0 and 1
+python -m research.bsde.run bsde-dynamic 50 mlp 0
+python -m research.bsde.run bsde-dynamic 50 kan 0
+python -m research.bsde.run nested 50 1000            # also 100, 10000, and "1000 stepped"
+# Experiment 2: hedging the arithmetic basket, d in 10 50
+python -m research.bsde.run bsde-hedge 50 mlp 0
+python -m research.bsde.run hedge-baselines 50
+# Tables (empirical_results/bsde/summary.md) and figures (report/figures/bsde_*.png)
+python -m research.bsde.summarize
+```
+
+The ablation with an unconstrained delta head is stored in `empirical_results/bsde/ablation_free_head/`; it was produced with `Solver(..., factored=False)`.
+
 ## Recompute the results
 
 Obtain the local source panels using [DATA.md](DATA.md). From the same environment:
@@ -43,6 +61,7 @@ A fresh checkout runs the library and model-level tests. The data-dependent test
 ## Versioned outputs
 
 - [MLP against KAN: prices, deltas and hedging error](empirical_results/kan_delta.json)
+- [Deep BSDE dynamic pricing and hedging results](empirical_results/bsde/summary.md)
 - [Synthetic solver statistics](empirical_results/synthetic.json) and [digital curve approximation summary](empirical_results/digital_bsde_curve_summary.json)
 - [Kalshi BTC snapshot results](empirical_results/btc_summary.json) and [supplemental trade results](empirical_results/trade_based_summary.json)
 - [BTC–ETH simulated dependence scenarios](empirical_results/basket_scenarios.csv)

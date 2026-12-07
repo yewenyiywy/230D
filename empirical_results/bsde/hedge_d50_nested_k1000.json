@@ -1,0 +1,8 @@
+{
+  "dimension": 50,
+  "method": "nested_k1000",
+  "seconds": 13.873699332994875,
+  "nodes": 20000,
+  "seconds_per_node": 0.0006936849666497437,
+  "pnl_std": 1.414270467265883
+}
