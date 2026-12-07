@@ -1,0 +1,8 @@
+{
+  "dimension": 10,
+  "method": "levy",
+  "seconds": 0.010352290992159396,
+  "nodes": 20000,
+  "seconds_per_node": 5.176145496079698e-07,
+  "pnl_std": 1.5913648653718038
+}
