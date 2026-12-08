@@ -11,6 +11,8 @@ Jobs (separate processes so they can run in parallel):
                        simulation week
   real WEEK            conditional (reference) and likelihood-ratio Monte Carlo on WEEK's
                        realised hourly path
+  latency              response time for one state (eight prices and 64 hedge ratios) on one
+                       thread; network latency does not depend on the trained weights
 
 Each week's market is calibrated only to Binance data before the week opens; the week's own
 prices are used only for evaluation.
@@ -160,9 +162,44 @@ def real(week):
         "lr_prices": lr_p, "lr_deltas": lr_d})
 
 
+def latency():
+    torch.set_num_threads(1)
+    market = RankingMarket.from_week(event(SIM_WEEK))
+    x = np.random.default_rng(0).normal(0, 0.03, (1, market.dimension))
+    t = np.array([0.5 * market.maturity])
+    xt, tt = torch.as_tensor(x, dtype=torch.float32), torch.as_tensor(t, dtype=torch.float32)
+
+    def median_ms(call, repeats):
+        call()
+        times = []
+        for _ in range(repeats):
+            start = time.perf_counter()
+            call()
+            times.append(time.perf_counter() - start)
+        return 1e3 * float(np.median(times))
+
+    def network(kind):
+        solver = RankingSolver(market, kind, 0)
+
+        def call():
+            with torch.no_grad():
+                solver.heads(tt, xt)
+        return call
+
+    tau = market.maturity - t
+    write("latency", {
+        "threads": 1, "unit": "milliseconds per state",
+        "mlp": median_ms(network("mlp"), 2000), "kan": median_ms(network("kan"), 500),
+        "lr_1000": median_ms(lambda: market.likelihood_ratio_mc(x, tau, 1000, 1), 200),
+        "lr_10000": median_ms(lambda: market.likelihood_ratio_mc(x, tau, 10_000, 1), 100),
+        "cond_1000": median_ms(lambda: market.conditional_mc(x, tau, 1000, 1), 100),
+        "cond_20000": median_ms(lambda: market.conditional_mc(x, tau, REF_DRAWS, 1), 30),
+    })
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("job", choices=["scenarios", "mc", "fit", "real"])
+    parser.add_argument("job", choices=["scenarios", "mc", "fit", "real", "latency"])
     parser.add_argument("args", nargs="*")
     parser.add_argument("--threads", type=int, default=2)
     a = parser.parse_args()
@@ -173,6 +210,8 @@ def main():
         mc(a.args[0], int(a.args[1]))
     elif a.job == "fit":
         fit(a.args[0], a.args[1], int(a.args[2]), len(a.args) > 3 and a.args[3] == "grad")
+    elif a.job == "latency":
+        latency()
     else:
         real(a.args[0])
 

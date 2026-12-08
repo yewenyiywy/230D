@@ -47,6 +47,7 @@ python -m research.bsde.ranking_run scenarios          # simulated weeks and con
 python -m research.bsde.ranking_run mc lr 10000        # also "lr 1000" and "cond 1000"
 python -m research.bsde.ranking_run fit 2026-11-30 mlp 0   # every week; seeds 0 1; also kan, "mlp 0 grad"
 python -m research.bsde.ranking_run real 2026-11-30    # every week: Monte Carlo on the realised path
+python -m research.bsde.ranking_run latency            # response time for one state (Table 7)
 python -m research.bsde.ranking_summary               # summary.json and report/figures/bsde_ranking_*.png
 ```
 

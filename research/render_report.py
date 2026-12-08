@@ -35,23 +35,38 @@ GREY = colors.HexColor("#52627b")
 
 
 def register_fonts():
+    """STIX, a Times-style serif with wide symbol coverage that ships with matplotlib."""
     folder = Path(get_data_path()) / "fonts" / "ttf"
-    for name, suffix in (("DejaVu", ""), ("DejaVu-Bold", "-Bold"), ("DejaVu-Italic", "-Oblique")):
-        pdfmetrics.registerFont(TTFont(name, str(folder / f"DejaVuSans{suffix}.ttf")))
+    for name, file in (("Serif", "STIXGeneral"), ("Serif-Bold", "STIXGeneralBol"),
+                       ("Serif-Italic", "STIXGeneralItalic"),
+                       ("Serif-BoldItalic", "STIXGeneralBolIta")):
+        pdfmetrics.registerFont(TTFont(name, str(folder / f"{file}.ttf")))
     pdfmetrics.registerFont(TTFont("DejaVu-Mono", str(folder / "DejaVuSansMono.ttf")))
     pdfmetrics.registerFontFamily(
-        "DejaVu",
-        normal="DejaVu",
-        bold="DejaVu-Bold",
-        italic="DejaVu-Italic",
-        boldItalic="DejaVu-Bold",
+        "Serif",
+        normal="Serif",
+        bold="Serif-Bold",
+        italic="Serif-Italic",
+        boldItalic="Serif-BoldItalic",
     )
+
+
+# Unicode super- and subscripts the serif font lacks, set as real super- and subscripts.
+SUPER = dict(zip("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺ⁱⁿ", "0123456789−+in", strict=True))
+SUB = dict(zip("₀₁₂₃₄₅₆₇₈₉ᵢⱼₖₘₙₜ", "0123456789ijkmnt", strict=True))
+
+
+def scripts(text):
+    text = re.sub(f"[{''.join(SUPER)}]+",
+                  lambda m: "<super>" + "".join(SUPER[c] for c in m.group()) + "</super>", text)
+    return re.sub(f"[{''.join(SUB)}]+",
+                  lambda m: "<sub>" + "".join(SUB[c] for c in m.group()) + "</sub>", text)
 
 
 def style(name, **kwargs):
     return ParagraphStyle(
         name,
-        fontName=kwargs.pop("fontName", "DejaVu"),
+        fontName=kwargs.pop("fontName", "Serif"),
         textColor=kwargs.pop("textColor", NAVY),
         **kwargs,
     )
@@ -65,16 +80,16 @@ def inline(text):
         if link:
             label, url = link.groups()
             rendered.append(
-                f'<a href="{html.escape(url)}" color="#066e71">{html.escape(label)}</a>'
+                f'<a href="{html.escape(url)}" color="#066e71">{scripts(html.escape(label))}</a>'
             )
         elif token.startswith("**") and token.endswith("**"):
-            rendered.append(f"<b>{html.escape(token[2:-2])}</b>")
+            rendered.append(f"<b>{scripts(html.escape(token[2:-2]))}</b>")
         elif len(token) > 2 and token.startswith("*") and token.endswith("*"):
-            rendered.append(f"<i>{html.escape(token[1:-1])}</i>")
+            rendered.append(f"<i>{scripts(html.escape(token[1:-1]))}</i>")
         elif token.startswith("`") and token.endswith("`"):
             rendered.append(html.escape(token[1:-1]))
         else:
-            rendered.append(html.escape(token))
+            rendered.append(scripts(html.escape(token)))
     return "".join(rendered)
 
 
@@ -89,7 +104,7 @@ def equation(source, width):
         dpi=400,
         format="png",
         color="#172949",
-        prop=FontProperties(size=10.5, math_fontfamily="cm"),
+        prop=FontProperties(size=10.5, math_fontfamily="stix"),
     )
     buffer.seek(0)
     graphic = Image(buffer)
@@ -115,12 +130,12 @@ def decorator(canvas, doc):
     canvas.setTitle(doc.title)
     canvas.setAuthor("MFE 230D course project")
     canvas.setFillColor(TEAL)
-    canvas.setFont("DejaVu-Bold", 7.5)
+    canvas.setFont("Serif-Bold", 7.5)
     canvas.drawString(doc.leftMargin, height - 35, "MFE 230D  /  DERIVATIVES FINAL PROJECT")
     canvas.setStrokeColor(colors.HexColor("#cbd8df"))
     canvas.line(doc.leftMargin, height - 44, width - doc.rightMargin, height - 44)
     canvas.line(doc.leftMargin, 43, width - doc.rightMargin, 43)
-    canvas.setFont("DejaVu", 7.5)
+    canvas.setFont("Serif", 7.5)
     canvas.setFillColor(GREY)
     canvas.drawString(doc.leftMargin, 28, "DEEP BSDE PRICING AND HEDGING WITH MLP AND KAN NETWORKS")
     canvas.drawRightString(width - doc.rightMargin, 28, str(doc.page))
@@ -138,41 +153,41 @@ def report(source, target):
         topMargin=60,
         bottomMargin=52,
     )
-    title = style("title", fontSize=26, leading=31, fontName="DejaVu-Bold", spaceAfter=10)
+    title = style("title", fontSize=27, leading=31, fontName="Serif-Bold", spaceAfter=10)
     section = style(
         "section",
-        fontSize=15,
+        fontSize=16,
         leading=20,
-        fontName="DejaVu-Bold",
+        fontName="Serif-Bold",
         spaceBefore=13,
         spaceAfter=7,
         keepWithNext=True,
     )
     sub = style(
         "sub",
-        fontSize=11,
+        fontSize=12,
         leading=15,
-        fontName="DejaVu-Bold",
+        fontName="Serif-Bold",
         spaceBefore=10,
         spaceAfter=5,
         keepWithNext=True,
     )
-    body = style("body", fontSize=9.3, leading=12.5, spaceAfter=7, alignment=TA_LEFT)
+    body = style("body", fontSize=10.4, leading=13.4, spaceAfter=7, alignment=TA_LEFT)
     lead = style("lead", fontSize=10.8, leading=15.2, spaceAfter=10)
     item = style(
-        "item", fontSize=9.3, leading=12.5, spaceAfter=4, leftIndent=14, firstLineIndent=-14
+        "item", fontSize=10.4, leading=13.4, spaceAfter=4, leftIndent=14, firstLineIndent=-14
     )
     caption = style(
-        "caption", fontSize=8.6, leading=12, spaceBefore=4, spaceAfter=5, fontName="DejaVu-Bold"
+        "caption", fontSize=9.4, leading=12.4, spaceBefore=4, spaceAfter=5, fontName="Serif-Bold"
     )
-    note = style("note", fontSize=7.8, leading=11, spaceAfter=10, textColor=GREY)
+    note = style("note", fontSize=8.8, leading=11.4, spaceAfter=10, textColor=GREY)
     code = style("code", fontSize=7.9, leading=10.8, fontName="DejaVu-Mono")
-    reference = style("reference", fontSize=8.0, leading=11, spaceAfter=3)
-    cell = style("cell", fontSize=8.0, leading=11)
+    reference = style("reference", fontSize=8.8, leading=11.4, spaceAfter=3)
+    cell = style("cell", fontSize=8.9, leading=11.2)
     header = style(
-        "header", fontSize=8.0, leading=11, fontName="DejaVu-Bold", textColor=colors.white
+        "header", fontSize=8.9, leading=11.2, fontName="Serif-Bold", textColor=colors.white
     )
-    figure_value = style("figure_value", fontSize=17, leading=21, fontName="DejaVu-Bold")
+    figure_value = style("figure_value", fontSize=17, leading=21, fontName="Serif-Bold")
     figure_text = style("figure_text", fontSize=8.0, leading=11, textColor=GREY)
     story = []
     in_references = False
