@@ -1,0 +1,7 @@
+{
+  "method": "cond",
+  "draws": 1000,
+  "nodes": 84000,
+  "seconds": 41.0570350420312,
+  "seconds_per_node": 0.0004887742266908476
+}

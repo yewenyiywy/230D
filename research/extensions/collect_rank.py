@@ -24,7 +24,7 @@ BINANCE = "https://data-api.binance.vision/api/v3/klines"
 VISION = "https://data.binance.vision/data/futures/um"
 ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE", "ZEC")
 START = date(2026, 9, 7)
-END = date(2026, 11, 23)
+END = date(2026, 11, 30)
 HOUR = 3_600_000
 
 

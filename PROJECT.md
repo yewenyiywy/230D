@@ -37,6 +37,19 @@ python -m research.bsde.summarize
 
 The ablation with an unconstrained delta head is stored in `empirical_results/bsde/ablation_free_head/`; it was produced with `Solver(..., factored=False)`.
 
+## Deep BSDE for the weekly coin ranking (Section 5.2)
+
+The Polymarket weekly "best-performing coin" contract priced and hedged as an eight-asset digital. Each week is calibrated to Binance hourly data before it opens and evaluated on its realised hourly path. Outputs go to `empirical_results/bsde/ranking/`. Only the JSON results are versioned; the node-level `.npz` arrays (about 330 MB) are written locally by the jobs and read by the summary.
+
+```sh
+python -m research.extensions.collect_rank            # public Binance and Polymarket data
+python -m research.bsde.ranking_run scenarios          # simulated weeks and conditional-MC reference
+python -m research.bsde.ranking_run mc lr 10000        # also "lr 1000" and "cond 1000"
+python -m research.bsde.ranking_run fit 2026-11-30 mlp 0   # every week; seeds 0 1; also kan, "mlp 0 grad"
+python -m research.bsde.ranking_run real 2026-11-30    # every week: Monte Carlo on the realised path
+python -m research.bsde.ranking_summary               # summary.json and report/figures/bsde_ranking_*.png
+```
+
 ## Recompute the results
 
 Obtain the local source panels using [DATA.md](DATA.md). From the same environment:
