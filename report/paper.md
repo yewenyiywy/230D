@@ -26,17 +26,31 @@ The number of assets in each setting is chosen as follows. Section 3 uses 1, 10 
 
 ## 2. Method
 
-### 2.1 A price is a BSDE
+### 2.1 What a BSDE is, and why price with one
 
-There are *d* assets. Under the pricing measure each grows at the rate *r* and follows geometric Brownian motion with volatility σᵢ(t), driven by correlated Brownian motions *B*ⁱ:
+A derivative’s price is usually written as the solution of a partial differential equation (PDE), the Black–Scholes equation and its multi-asset versions. The equation is solved backwards in time. The value at expiry is known, because it is the payoff, and the value today is the unknown. Finite-difference methods solve it on a grid of asset prices. With *d* assets and *m* grid points per asset the grid has *m* to the power *d* nodes, so the method stops being usable beyond three or four assets. This is the curse of dimensionality, and it is the starting point of Zhou (2025).
+
+A *backward stochastic differential equation* (BSDE) states the same problem along random paths instead of on a grid ([Pardoux and Peng, 1990](https://doi.org/10.1016/0167-6911%2890%2990082-6); [El Karoui, Peng and Quenez, 1997](https://doi.org/10.1111/1467-9965.00022)). An ordinary stochastic differential equation starts from a known value today and runs forward. A BSDE fixes the value at the end and asks for two processes: *Y*, which must arrive at that value, and *Z*, which says how *Y* has to respond to each random shock on the way.
+
+$$ Y_t = g(X_T) + \int_t^T f(s, X_s, Y_s, Z_s)\,ds - \int_t^T Z_s \cdot dW_s $$
+
+Here *X* is the forward process (the asset prices), *g* the terminal condition (the payoff) and *f* a given function called the driver. For an option, *Y* is the price and *Z* is the hedge: by the nonlinear Feynman–Kac formula, *Y* at time *t* is the PDE solution evaluated at the current prices, and *Z* is its gradient times volatility. The price and the hedge are found together, which is the first reason to write the problem this way.
+
+In our setting the equation is simple. There are *d* assets. Under the pricing measure each grows at the rate *r* and follows geometric Brownian motion with volatility σᵢ(t), driven by correlated Brownian motions *B*ⁱ:
 
 $$ \dfrac{dS_t^i}{S_t^i} = r\,dt + \sigma_i(t)\,dB_t^i, \qquad d\langle B^i, B^j\rangle_t = \rho_{ij}\,dt, \qquad i = 1,\ldots,d \tag{1} $$
 
-Let *V*(t, S) be the price of a European claim with payoff *g* at expiry *T*, so that *V*₀ = e⁻ʳᵀ E[g]. The discounted price is a martingale, and a Brownian martingale is a stochastic integral. At expiry this reads
+Let *V*(t, S) be the price of a European claim with payoff *g* at expiry *T*, so that *V*₀ is the discounted expected payoff. Take *Y* to be the discounted price. It is a martingale, so the driver is zero, and at expiry the BSDE reads
 
 $$ e^{-rT} g(S_T) = V_0 + \int_0^T \sum_{i=1}^{d} \Delta_t^i \, d\left(e^{-rt} S_t^i\right), \qquad \Delta_t^i = \dfrac{\partial V}{\partial S^i}(t, S_t) \tag{2} $$
 
-Equation (2) is a hedging statement. Start with *V*₀, hold Δᵢ shares of each asset, and the account ends at the payoff on every path. A Deep BSDE solver searches for a number *V*₀ and a function Δ that make (2) hold on simulated paths. It is never shown a price or a delta. The only training signal is the simulated payoff. We use two versions of the solver.
+Equation (2) is a hedging statement. Start with *V*₀, hold Δᵢ shares of each asset, and the account ends at the payoff on every path. A Deep BSDE solver searches for a number *V*₀ and a function Δ that make (2) hold on simulated paths, with a neural network standing for Δ. Three properties of this form matter for what follows.
+
+1. *Paths, not grids.* A simulated path of *d* assets costs *d* numbers per time step, so the work grows in proportion to *d* and not exponentially in *d*.
+2. *No training data.* The solver is never shown a price or a delta. The only training signal is how far the simulated hedge misses the simulated payoff. A network fitted to prices from a traditional method, the usual “fast pricing engine”, cannot be built where the traditional method cannot produce the prices. Zhou (2025) makes this point against that approach.
+3. *It extends to nonlinear pricing.* With different borrowing and lending rates, funding costs or the valuation adjustments (XVA) that Zhou computes, the driver *f* depends on *Y* and *Z*. The price is then no longer a plain expectation and Monte Carlo has no direct estimator, while the solver changes only its loss. We do not test this case (Section 6.2).
+
+For the linear problems in this paper Monte Carlo also escapes the curse of dimensionality, because it too works along paths. The grid argument therefore does not settle the comparison with Monte Carlo. Sections 3 to 5 do. We use two versions of the solver.
 
 ### 2.2 The terminal-loss solver
 
@@ -356,7 +370,7 @@ Each week Polymarket lists eight $1 contracts, one per coin: BTC, ETH, SOL, XRP,
 
 *Model.* The state is each coin’s log return since the week opened. Coins follow correlated geometric Brownian motion with zero drift in price, so each contract’s price is a probability and a martingale. Each week is calibrated only to the 26 days of hourly Binance returns before it opens: historical volatilities, which range from 33% to 133% a year, and the sample correlation shrunk 25% towards the identity. Under this model a conditional Monte Carlo estimator integrates the winner’s own Gaussian shock analytically. With 20,000 draws per node it is our reference.
 
-*Solver.* We reuse the value-and-hedge solver of Section 2.2 with hourly rebalancing, 168 dates a week. The value network outputs eight logits *f* and the prices are their softmax, so they are positive and sum to one by construction. The hedge network outputs an 8 × 8 matrix of dollar deltas *D*, the notional of coin *i* to hold per $1 of contract *j*:
+*Solver.* We reuse the value-and-hedge solver of Section 2.3 with hourly rebalancing, 168 dates a week. The value network outputs eight logits *f* and the prices are their softmax, so they are positive and sum to one by construction. The hedge network outputs an 8 × 8 matrix of dollar deltas *D*, the notional of coin *i* to hold per $1 of contract *j*:
 
 $$ p_j(t, x) = \dfrac{e^{f_j(t, x)}}{\sum_k e^{f_k(t, x)}}, \qquad dp_j = \sum_{i=1}^{8} D_{ji}\,\dfrac{dS^i}{S^i}, \qquad \sum_{i} D_{ji} = 0 = \sum_{j} D_{ji} \tag{22} $$
 
@@ -458,6 +472,7 @@ The repository contains both solvers, both networks, the Monte Carlo baselines, 
 ## References
 
 - [Breeden, D. T., and Litzenberger, R. H. (1978). Prices of state-contingent claims implicit in option prices. Journal of Business, 51(4), 621–651.](https://doi.org/10.1086/296025)
+- [El Karoui, N., Peng, S., and Quenez, M. C. (1997). Backward stochastic differential equations in finance. Mathematical Finance, 7(1), 1–71.](https://doi.org/10.1111/1467-9965.00022)
 - [Gatheral, J., and Jacquier, A. (2014). Arbitrage-free SVI volatility surfaces. Quantitative Finance, 14(1), 59–71.](https://arxiv.org/abs/1204.0646)
 - [Glasserman, P. (2003). Monte Carlo Methods in Financial Engineering. Springer.](https://doi.org/10.1007/978-0-387-21617-1)
 - [Han, J., Jentzen, A., and E, W. (2018). Solving high-dimensional partial differential equations using deep learning. PNAS, 115(34), 8505–8510.](https://www.pnas.org/doi/10.1073/pnas.1718942115)
@@ -465,6 +480,7 @@ The repository contains both solvers, both networks, the Monte Carlo baselines, 
 - [Huré, C., Pham, H., and Warin, X. (2020). Deep backward schemes for high-dimensional nonlinear PDEs. Mathematics of Computation, 89(324), 1547–1579.](https://doi.org/10.1090/mcom/3514)
 - [Levy, E. (1992). Pricing European average rate currency options. Journal of International Money and Finance, 11(5), 474–491.](https://doi.org/10.1016/0261-5606%2892%2990013-N)
 - [Liu, Z., Wang, Y., Vaidya, S., et al. (2024). KAN: Kolmogorov–Arnold networks. arXiv:2404.19756.](https://arxiv.org/abs/2404.19756)
+- [Pardoux, E., and Peng, S. (1990). Adapted solution of a backward stochastic differential equation. Systems & Control Letters, 14(1), 55–61.](https://doi.org/10.1016/0167-6911%2890%2990082-6)
 - [Raissi, M. (2018). Forward-backward stochastic neural networks: Deep learning of high-dimensional partial differential equations. arXiv:1804.07010.](https://arxiv.org/abs/1804.07010)
 - [Zhou, B. (2025). A Deep Learning Approach for Solving High-Dimensional Pricing and Risk Decision Models. SSRN working paper.](https://ssrn.com/abstract=5846680)
 - [Binance public data](https://github.com/binance/binance-public-data) · [Polymarket event](https://polymarket.com/event/best-performing-coin-week-of-november-30-2026) · [Kalshi historical data](https://docs.kalshi.com/getting_started/historical_data) · [Deribit historical trades](https://docs.deribit.com/api-reference/market-data/public-get_last_trades_by_currency_and_time)
