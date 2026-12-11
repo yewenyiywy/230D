@@ -6,6 +6,7 @@ import argparse
 import html
 import io
 import re
+import tempfile
 from pathlib import Path
 
 from matplotlib import get_data_path
@@ -81,12 +82,44 @@ def style(name, **kwargs):
     )
 
 
-def inline(text):
-    tokens = re.split(r"(\[[^\]]+\]\(https?://[^)]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)", text)
+MATH_DIR = Path(tempfile.mkdtemp(prefix="paper-math-"))
+MATH_CACHE = {}
+
+
+def inline_math(tex, size):
+    """One inline formula as an image tag that sits on the text baseline."""
+    key = (tex, size)
+    if key not in MATH_CACHE:
+        path = MATH_DIR / f"{len(MATH_CACHE)}.png"
+        depth = math_to_image(
+            f"${tex}$",
+            str(path),
+            dpi=400,
+            format="png",
+            color="#172949",
+            prop=FontProperties(size=size, math_fontfamily="stix"),
+        )
+        graphic = Image(str(path))
+        width, height = graphic.imageWidth * 72 / 400, graphic.imageHeight * 72 / 400
+        MATH_CACHE[key] = (
+            f'<img src="{path}" width="{width:.2f}" height="{height:.2f}" valign="{-depth:.2f}"/>'
+        )
+    return MATH_CACHE[key]
+
+
+def inline(text, size=10.4):
+    # Inline math is $...$ whose opening dollar is not followed by a digit or a space,
+    # so that money amounts such as $1 are left alone.
+    tokens = re.split(
+        r"(\[[^\]]+\]\(https?://[^)]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\$(?![\d\s])[^$\n]*?(?<!\s)\$)",
+        text,
+    )
     rendered = []
     for token in tokens:
         link = re.fullmatch(r"\[([^\]]+)\]\((https?://[^)]+)\)", token)
-        if link:
+        if len(token) > 2 and token.startswith("$") and token.endswith("$"):
+            rendered.append(inline_math(token[1:-1], size))
+        elif link:
             label, url = link.groups()
             rendered.append(
                 f'<a href="{html.escape(url)}" color="#066e71">{scripts(html.escape(label))}</a>'
@@ -172,6 +205,15 @@ def report(source, target):
         spaceAfter=7,
         keepWithNext=True,
     )
+    subsub = style(
+        "subsub",
+        fontSize=10.6,
+        leading=13.6,
+        fontName="Serif-Bold",
+        spaceBefore=8,
+        spaceAfter=4,
+        keepWithNext=True,
+    )
     sub = style(
         "sub",
         fontSize=12,
@@ -182,14 +224,12 @@ def report(source, target):
         keepWithNext=True,
     )
     body = style("body", fontSize=10.4, leading=13.4, spaceAfter=7, alignment=TA_LEFT)
-    lead = style("lead", fontSize=10.8, leading=15.2, spaceAfter=10)
+    lead = style("lead", fontSize=10.4, leading=14.2)
     item = style(
         "item", fontSize=10.4, leading=13.4, spaceAfter=4, leftIndent=14, firstLineIndent=-14
     )
-    caption = style(
-        "caption", fontSize=9.4, leading=12.4, spaceBefore=4, spaceAfter=5, fontName="Serif-Bold"
-    )
-    note = style("note", fontSize=8.8, leading=11.4, spaceAfter=10, textColor=GREY)
+    caption = style("caption", fontSize=9.2, leading=12)
+    note = style("note", fontSize=8.6, leading=11.2, textColor=GREY)
     code = style("code", fontSize=7.9, leading=10.8, fontName="DejaVu-Mono")
     reference = style("reference", fontSize=8.8, leading=11.4, spaceAfter=3)
     cell = style("cell", fontSize=8.9, leading=11.2)
@@ -202,6 +242,43 @@ def report(source, target):
     in_references = False
     blocks = re.split(r"\n\s*\n", manuscript)
     index = 0
+
+    def under(text, width, align, base):
+        """Text set beneath a figure or table: centred if it fits on one line, else left-aligned."""
+        text = " ".join(text.splitlines())
+        plain = re.sub(r"[*`$\\{}]", "", text)
+        fits = pdfmetrics.stringWidth(plain, base.fontName, base.fontSize) <= width
+        look = ParagraphStyle(
+            base.name + ("_c" if fits else "_l"), parent=base, alignment=1 if fits else 0
+        )
+        cell = Table(
+            [[Paragraph(inline(text, base.fontSize), look)]], colWidths=[width], hAlign=align
+        )
+        cell.setStyle(
+            TableStyle(
+                [
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                ]
+            )
+        )
+        return cell
+
+    def trailer(width, align):
+        """The numbered caption and the note that follow a figure, table or algorithm."""
+        nonlocal index
+        parts = []
+        if index < len(blocks) and re.match(r"(Figure|Table|Algorithm) \d+\. ", blocks[index]):
+            label, rest = blocks[index].split(". ", 1)
+            parts.append(under(f"**{label}.** {rest}", width, align, caption))
+            index += 1
+        if index < len(blocks) and blocks[index].startswith("Note. "):
+            parts.append(under(blocks[index].removeprefix("Note. "), width, align, note))
+            index += 1
+        return [*parts, Spacer(1, 12)]
+
     while index < len(blocks):
         block = blocks[index]
         index += 1
@@ -252,29 +329,40 @@ def report(source, target):
                     ]
                 )
             )
-            group = [box, Spacer(1, 8)]
-            if (
-                story
-                and getattr(story[-1], "style", None) is not None
-                and story[-1].style.name == "table_caption"
-            ):
-                group.insert(0, story.pop())
-            story.append(KeepTogether(group))
+            story.append(KeepTogether([box, *trailer(doc.width, "LEFT")]))
         elif block.startswith("# "):
             story.append(Paragraph(inline(block[2:]), title))
         elif block.startswith("## "):
             in_references = block == "## References"
             story.append(Paragraph(inline(block[3:]), section))
+        elif block.startswith("#### "):
+            story.append(Paragraph(inline(block[5:]), subsub))
         elif block.startswith("### "):
             story.append(Paragraph(inline(block[4:]), sub))
         elif block.startswith("> "):
-            # The lead: the section's finding, stated before the evidence.
+            # A callout: the conclusion of a section, set apart in a shaded box.
             text = " ".join(line.removeprefix("> ") for line in block.splitlines())
-            story.append(Paragraph(inline(text), lead))
+            box = Table([[Paragraph(inline(text), lead)]], colWidths=[doc.width])
+            box.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#eef5f5")),
+                        ("LINEBEFORE", (0, 0), (0, -1), 2.5, TEAL),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 11),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                        ("TOPPADDING", (0, 0), (-1, -1), 8),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                    ]
+                )
+            )
+            story.extend([Spacer(1, 4), KeepTogether([box]), Spacer(1, 10)])
         elif block.startswith("|"):
             raw = [line.strip("| ").split("|") for line in block.splitlines()]
             cooked = [
-                [Paragraph(inline(item.strip()), header if row == 0 else cell) for item in cells]
+                [
+                    Paragraph(inline(item.strip(), 8.9), header if row == 0 else cell)
+                    for item in cells
+                ]
                 for row, cells in enumerate(raw)
                 if row != 1
             ]
@@ -297,23 +385,19 @@ def report(source, target):
                     ]
                 )
             )
-            story.extend([table, Spacer(1, 7)])
-        elif block.startswith("Figure ") and index < len(blocks) and blocks[index].startswith("!["):
-            # A figure is its finding (above), the image, and a note on what is plotted (below).
-            path = source.parent / re.fullmatch(r"!\[[^\]]*\]\(([^)]+)\)", blocks[index]).group(1)
-            index += 1
+            story.append(KeepTogether([table, *trailer(doc.width, "LEFT")]))
+        elif block.startswith("!["):
+            # A figure: the image, then its numbered caption and any note directly beneath it.
+            path = source.parent / re.fullmatch(r"!\[[^\]]*\]\(([^)]+)\)", block).group(1)
             graphic = Image(str(path))
             ratio = graphic.imageHeight / graphic.imageWidth
-            graphic.drawWidth = 0.92 * doc.width
+            # Full width, unless that would make a narrow figure taller than a third of the page.
+            graphic.drawWidth = min(0.92 * doc.width, 215 / ratio)
             graphic.drawHeight = graphic.drawWidth * ratio
-            group = [Paragraph(inline(block), caption), graphic]
-            if index < len(blocks) and blocks[index].startswith("Note. "):
-                group.append(Paragraph(inline(blocks[index].removeprefix("Note. ")), note))
-                index += 1
-            story.append(KeepTogether(group))
-        elif block.startswith(("Table ", "Algorithm ")):
-            keep = ParagraphStyle("table_caption", parent=caption, keepWithNext=True)
-            story.append(Paragraph(inline(" ".join(block.splitlines())), keep))
+            graphic.hAlign = "CENTER"
+            story.append(
+                KeepTogether([Spacer(1, 4), graphic, *trailer(graphic.drawWidth, "CENTER")])
+            )
         elif block.startswith("Note. "):
             story.append(Paragraph(inline(block.removeprefix("Note. ")), note))
         elif block.startswith("- ") or re.match(r"\d+\. ", block):

@@ -61,7 +61,7 @@ def edge_functions(net, grid):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=Path("empirical_results/kan_interpret.json"))
-    parser.add_argument("--figure", type=Path, default=Path("report/figures/kan_interpret.png"))
+    parser.add_argument("--figures", type=Path, default=Path("report/figures"))
     parser.add_argument("--seed", type=int, default=230)
     parser.add_argument("--steps-1d", type=int, default=2000)
     parser.add_argument("--short", type=int, default=400)
@@ -69,14 +69,16 @@ def main():
     args = parser.parse_args()
     torch.set_num_threads(2)
     spots = np.linspace(70, 140, 71)
-    result = {"run": {k: v for k, v in vars(args).items() if k not in ("out", "figure")}}
-    fig, axes = plt.subplots(2, 3, figsize=(12.5, 7))
+    result = {"run": {k: v for k, v in vars(args).items() if k not in ("out", "figures")}}
+    figures = []
 
     # 1. One-asset delta against the spot price.
+    fig, shape_axes = plt.subplots(1, 2, figsize=(9.4, 3.6))
+    figures.append((fig, "kan_interpret_shape.png"))
     nets = {}
     surfaces = []
     for column, binary in enumerate((False, True)):
-        ax = axes[0, column]
+        ax = shape_axes[column]
         for step, style in ((20, "-"), (36, "--")):
             time = step / 40
             exact = black_scholes_delta(spots, time, binary)
@@ -122,7 +124,8 @@ def main():
     result["delta_surfaces"] = surfaces
 
     # 2. KAN edge functions of the log price (digital).
-    ax = axes[0, 2]
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    figures.append((fig, "kan_interpret_edges.png"))
     grid = np.linspace(-0.5, 0.5, 201)
     curves = edge_functions(nets["kan", True], grid)
     for j in range(curves.shape[1]):
@@ -140,8 +143,10 @@ def main():
         for s, t in zip(steps, times, strict=True)
     ]
     profiles = {"time": times, "reference": reference}
+    fig, time_axes = plt.subplots(1, 3, figsize=(12.5, 3.6))
+    figures.append((fig, "kan_interpret_time.png"))
     for column, arch in ((0, "mlp"), (1, "kan")):
-        ax = axes[1, column]
+        ax = time_axes[column]
         ax.plot(times, reference, color="black", lw=1.2, label="Reference")
         for count, style in ((args.short, ":"), (args.long, "-")):
             net = fit(TERM_CASE, False, count, 128, 256, args.seed, arch=arch, return_net=True)[
@@ -170,17 +175,18 @@ def main():
         ax.legend(frameon=False, fontsize=8)
     result["time_profiles"] = profiles
 
-    ax = axes[1, 2]
+    ax = time_axes[2]
     sigma = 0.20 + 0.05 * np.sin(2 * np.pi * np.array(times))
     ax.plot(times, sigma, color="black", lw=1.2)
     ax.set_title("Volatility path the control must track", fontsize=10, loc="left")
     ax.set_xlabel("Time (years)")
-    for ax in axes.flat:
-        ax.grid(alpha=0.3)
-        ax.spines[["top", "right"]].set_visible(False)
-    fig.tight_layout()
-    args.figure.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(args.figure, dpi=160)
+    args.figures.mkdir(parents=True, exist_ok=True)
+    for fig, name in figures:
+        for ax in fig.axes:
+            ax.grid(alpha=0.3)
+            ax.spines[["top", "right"]].set_visible(False)
+        fig.tight_layout()
+        fig.savefig(args.figures / name, dpi=160)
     args.out.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps({"delta_surfaces": surfaces}, indent=1))
 
