@@ -446,7 +446,7 @@ Neither solver’s hedge is distinguishable from nested Monte Carlo with 10,000 
 
 > **What Section 5 shows.** When values and hedges are needed at many states, the solver pays off. The trained MLP is about as accurate as nested Monte Carlo with 1,000 inner paths at about 1/140 of the cost per node. Its per-asset delta errors grow with the number of assets but largely cancel in the hedge. Without a closed form it prices about 50 times more accurately than moment matching. The KAN does no better than the MLP here and costs about ten times as much to train.
 
-## 6. Prediction-Market Contracts
+## 6. Deep BSDE Application: Prediction-Market Contracts
 
 The last step is to put the same question to contracts that trade. A prediction-market contract pays $1 if an event happens, and when the event is a price crossing a level the contract is a digital option. We take two such contracts. They differ in the way Sections 4 and 5 differ: the first needs one price and has a closed form, and the second needs many prices and hedges and has none.
 
