@@ -364,8 +364,10 @@ def report(source, target):
             index += 1
             graphic = Image(str(path))
             ratio = graphic.imageHeight / graphic.imageWidth
-            graphic.drawWidth = 0.92 * doc.width
+            # Full width, unless that would make a narrow figure taller than a third of the page.
+            graphic.drawWidth = min(0.92 * doc.width, 215 / ratio)
             graphic.drawHeight = graphic.drawWidth * ratio
+            graphic.hAlign = "LEFT"
             group = [Paragraph(inline(block), caption), graphic]
             if index < len(blocks) and blocks[index].startswith("Note. "):
                 group.append(Paragraph(inline(blocks[index].removeprefix("Note. ")), note))

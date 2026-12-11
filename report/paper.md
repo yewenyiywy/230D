@@ -228,9 +228,9 @@ Table 2. What we report, and why.
 
 ## 3. Today’s Price: A Controlled Benchmark
 
-**The question.** If all that is wanted is one price today, how do the solvers compare with the traditional methods, and does the network inside them matter? This is the simplest task, and exact answers exist for it, so every error can be measured.
+This section studies the simplest task: one price today. Exact answers exist for it, so every error of the solvers can be measured, and the two networks can be compared directly with Black–Scholes and Monte Carlo.
 
-**Roadmap.** Section 3.1 gives the settings. Section 3.2 compares prices and deltas at time 0. Section 3.3 follows the hedge along whole paths. Section 3.4 compares cost. Section 3.5 explains why a delta can be wrong when the price is right.
+Section 3.1 first sets out the cases and the references. Section 3.2 then compares prices and deltas at time 0, and Section 3.3 follows the hedge along whole paths. Section 3.4 compares cost. Section 3.5 closes by explaining why a delta can be wrong when the price is right.
 
 ### 3.1 Settings
 
@@ -275,25 +275,31 @@ Direct simulation beats both for a price. On one CPU the 100-asset digital took 
 
 ### 3.5 Why the delta can be wrong when the price is right
 
-Section 3.2 found a delta 20% off beside a price that was right. This subsection looks inside the trained networks to see where the error comes from. It asks three questions. For each we give the method, the mathematics behind it and what the result means. All plots use one seed and are in Figure 3.
-
-Figure 3. Both networks learn the shape of delta (top left and middle). After short training the delta through time misses the wave in volatility (bottom).
-
-![Learned delta against spot, KAN edge functions, and delta through time](figures/kan_interpret.png)
-
-Note. Top left and middle: one-asset delta against the spot price at $t = 0.5$ (solid) and $t = 0.9$ (dashed), with the exact Black–Scholes delta in black. Top right: the KAN’s ten first-layer curves of the price, for the digital. Bottom left and middle: at-the-money delta through time for a ten-asset call under time-varying volatility, after 400 steps (dotted) and 8,000 steps (solid), with the reference in black. Bottom right: the volatility path. Source: `empirical_results/kan_interpret.json`.
+This subsection looks inside the trained networks to find where the 20% delta error of Section 3.2 comes from. Section 3.5.1 first checks that the learned delta has the right shape across prices. Section 3.5.2 then follows the delta through time and locates the error. Section 3.5.3 opens the connections of the KAN. Each gives the method, the mathematics and what the result means. All plots use one seed.
 
 #### 3.5.1 Does the learned delta have the right shape?
 
 *Method.* We train each network on the one-asset call and the one-asset digital for 2,000 steps. The solver was trained only on paths, so it has never been asked for a delta at a chosen price. We now ask it: at two dates, $t = 0.5$ and $t = 0.9$, we feed the network 71 spot prices from 70 to 140 and convert its control into a delta. We plot the result against the Black–Scholes delta and measure the root mean square gap over prices from 85 to 120, where most paths travel.
 
-*Mathematics.* With one asset there is no common shock, so (9) gives the delta at price $s$ directly from the control: $\hat{\Delta}(t_k, s) = e^{r t_k}\hat{Z}_k / (s\,\sigma)$, with the network evaluated at $x = \ln(s/S_0)$. The exact curves are known. With $\tau = T - t$ the time left, the call’s delta is $\Phi(d_1)$, an S-shaped curve from 0 to 1. The digital’s delta is $e^{-r\tau}\Phi'(d_2)/(s\,\sigma\sqrt{\tau})$, a bump centred near the strike whose height grows like $1/\sqrt{\tau}$. The bump gets taller and narrower as expiry approaches, which makes it the harder shape to learn.
+Figure 3. Both networks learn the shape of delta, and the KAN follows the digital’s bump more closely.
+
+![One-asset delta against the spot price for a call and a digital](figures/kan_interpret_shape.png)
+
+Note. One asset. Left: call. Right: digital. Solid lines are $t = 0.5$ and dashed lines $t = 0.9$. Black is the exact Black–Scholes delta. Source: `empirical_results/kan_interpret.json`.
+
+*Mathematics.* With one asset there is no common shock, so (9) gives the delta at price $s$ directly from the control: $\hat{\Delta}(t_k, s) = e^{r t_k}\hat{Z}_k / (s\,\sigma)$, with the network evaluated at $x = \ln(s/S_0)$. The exact curves are known. With $\tau = T - t$ the time left, the call’s delta is $\Phi(d_1)$, an S-shaped curve from 0 to 1. The digital’s delta is $e^{-r\tau}\Phi'(d_2)/(s\,\sigma\sqrt{\tau})$, a bump centred near the strike whose height grows like $\tau^{-1/2}$. The bump gets taller and narrower as expiry approaches, which makes it the harder shape to learn.
 
 *What it shows.* Both networks reproduce the S-curve of the call and the bump of the digital, so the hedge they learned has the right shape and is not an artefact that happens to price well. They differ in how sharp a shape they can follow. At $t = 0.9$ the exact bump peaks at 0.063; the KAN reaches 0.056 and the MLP 0.044. Over prices from 85 to 120 the KAN’s gap for the digital is about a third of the MLP’s at both dates. For the call the two are close at $t = 0.5$ and the KAN’s gap is about half the MLP’s at $t = 0.9$. Below 80 and above 130, where few training paths go, the KAN’s curve wobbles more than the MLP’s.
 
 #### 3.5.2 Where in time does the error sit?
 
 *Method.* The 20% error appeared only in the 100-asset case, which differs from the others in two ways: more assets and a volatility that changes through the year. To separate the two we take ten assets and give them the 100-asset volatility path, $\sigma(t) = 0.20 + 0.05\sin(2\pi t)$. We train each network for 400 steps and for 8,000 steps. At 25 dates through the year we put every asset at 100, read the delta from the common-shock control with (10), and compare it with a conditional Monte Carlo reference computed at the same date.
+
+Figure 4. After 400 steps the learned delta misses the wave in volatility. After 8,000 steps it follows the reference more closely.
+
+![At-the-money delta through time for a ten-asset call under time-varying volatility](figures/kan_interpret_time.png)
+
+Note. Ten-asset call with time-varying volatility, every asset at 100. Left: MLP. Middle: KAN. Dotted lines are 400 training steps and solid lines 8,000. Black is the conditional Monte Carlo reference. Right: the volatility path.
 
 *Mathematics.* Two facts explain what we see. First, by (4) the true control is proportional to volatility, $Z_t^0 = e^{-rt}\sigma(t)\sqrt{\rho}\sum_i S_t^i\Delta_t^i$. Volatility rises to 0.25 at $t = 0.25$ and falls to 0.15 at $t = 0.75$, so the true control is a wave in time, while the delta itself changes slowly. Second, a wrong control does not bias the price. Every step gain $G_k$ has mean zero whatever the control is, because it multiplies a fresh shock. Write $G_k^{*}$ for the gain under the true control. Up to the error from using discrete time steps, the loss (8) then splits into two separate parts:
 
@@ -307,6 +313,12 @@ The first part is minimised at the true price for any control. The second part m
 
 *Method.* A KAN can be opened in a way an MLP cannot. We take the KAN trained on the one-asset digital and plot the ten first-layer curves that take the price as input, over prices from 60 to 165. Each curve is shifted to pass through zero at the strike so that the shapes can be compared.
 
+Figure 5. The KAN’s first-layer curves of the price are close to straight lines, and three of the ten carry most of the variation.
+
+![The ten first-layer KAN curves that take the price as input](figures/kan_interpret_edges.png)
+
+Note. KAN trained on the one-asset digital. Each line is one first-layer curve of the price, shifted to pass through zero at the strike of 100.
+
 *Mathematics.* By (15) each connection carries its own function of one variable, $\phi_{qp}(u) = w_{qp}\,\mathrm{silu}(u) + \sum_m c_{qpm}\,\psi_m(u)$, so it can be drawn exactly as the network uses it. The first layer has three inputs (the log return, its average and the time) and ten outputs, which makes thirty curves, and we plot the ten for the log return. In an MLP the same layer is a weighted sum followed by one fixed curve, and no single weight has a shape to plot.
 
 *What it shows.* The ten curves are smooth and close to straight lines. Three of them span a range of 1.0 to 2.3 across the plot and the other seven less than 0.35, so three connections carry most of the dependence on price. Straight first-layer curves mean that this layer mostly rescales the price, and that the bump of the digital’s delta is built in the second layer. The plot shows where the network spends its capacity. It does not give a formula for the hedge, and it describes one seed.
@@ -315,9 +327,9 @@ The first part is minimised at the true price for any control. The second part m
 
 ## 4. Values and Hedges Away From Time 0
 
-**The question.** Section 3 set the solver the task that Monte Carlo does best. Many uses need more than one price. Exposure profiles, hedge simulations and repeated rebalancing need the value and the delta at thousands of future states. There Monte Carlo must run a fresh inner simulation at every state, while a trained value-and-hedge solver needs one forward pass. Does training the solver pay off in that setting?
+This section studies a harder task: the value and the delta of an option at thousands of future states, as exposure profiles, hedge simulations and repeated rebalancing require. Monte Carlo must run a fresh inner simulation at every such state, while a trained value-and-hedge solver needs one forward pass. We test whether training the solver pays off.
 
-**Roadmap.** Section 4.1 gives the market and settings. Section 4.2 (Experiment 1) scores values and deltas at 10,000 future nodes of a basket that has an exact solution, at 10, 50 and 100 assets. Section 4.3 (Experiment 2) hedges a basket that has no closed form and compares the risk each method leaves.
+Section 4.1 first describes the market and the settings. Section 4.2 then scores values and deltas at 10,000 future nodes of a basket that has an exact solution, at 10, 50 and 100 assets (Experiment 1). Section 4.3 hedges a basket that has no closed form and compares the risk each method leaves (Experiment 2).
 
 ### 4.1 Market and settings
 
@@ -343,7 +355,7 @@ Table 4. Values and deltas at 10,000 future nodes for 50 assets. Value error is 
 
 The solvers’ values and hedges are about as accurate as nested Monte Carlo with 1,000 inner paths, although their per-asset deltas are much less accurate. Most of the per-asset error offsets across assets and is diversified away in the hedge. For one MLP seed the basket-direction error is 4.6%, and weighting the error by its contribution to the hedge’s instantaneous variance gives 2.5%. The corresponding figures for nested Monte Carlo with 1,000 paths are 1.3% and 1.3%. The solver also learns the hedge on the 20-date grid itself, not the continuous-time delta. At 10 assets both solvers hedge slightly better than the exact continuous-time delta, with standard deviations of 1.589 and 1.588 against 1.592. The trained MLP costs 2.4 microseconds per node, about 140 times less than nested Monte Carlo at comparable hedge quality, after 163 seconds of training. The last two rows are an ablation with an unconstrained d-dimensional delta head. Without the basket-direction factorisation (13), the delta error at 50 assets rises to about 25% and the hedge deteriorates to 1.50.
 
-Figure 4. Both solvers track the exact exposure profile; nested Monte Carlo at a similar per-node cost is noisier.
+Figure 6. Both solvers track the exact exposure profile; nested Monte Carlo at a similar per-node cost is noisier.
 
 ![95% potential future exposure profile from three methods against the exact profile](figures/bsde_dynamic_pfe.png)
 
@@ -385,7 +397,7 @@ Table 6. Delta hedging the heterogeneous arithmetic basket call with 50 assets. 
 | Deep BSDE + MLP | 0.02% | 1.427 | +0.015 [−0.007, +0.039] | 1.5 × 10⁻⁶ |
 | Deep BSDE + KAN | 0.03% | 1.412 | +0.000 [−0.023, +0.024] | 3.2 × 10⁻⁵ |
 
-Figure 5. Only nested Monte Carlo with 100 inner paths is distinguishable from the best hedge.
+Figure 7. Only nested Monte Carlo with 100 inner paths is distinguishable from the best hedge.
 
 ![Hedged P&L standard deviation against total computation time](figures/bsde_hedge.png)
 
@@ -397,9 +409,9 @@ Neither solver’s hedge is distinguishable from nested Monte Carlo with 10,000 
 
 ## 5. Application: Prediction Markets
 
-**The question.** Sections 3 and 4 use simulated markets. Do their conclusions hold for contracts that trade? A prediction-market contract pays $1 if an event happens. When the event is a price crossing a level, the contract is a digital option, so the tools of the earlier sections apply.
+This section studies contracts that trade. A prediction-market contract pays $1 if an event happens, and when the event is a price crossing a level the contract is a digital option. We ask whether the conclusions of Sections 3 and 4, which come from simulated markets, hold for two such contracts.
 
-**Roadmap.** We take two contracts chosen as a contrast. Section 5.1 prices Kalshi thresholds, one-asset digitals that have a closed form, from listed options. This tests the inputs and not the solver. Section 5.2 takes Polymarket’s weekly ranking of eight coins, an eight-asset digital with no closed form. It sets out the model and the solver, tests them on 500 simulated weeks (Experiment 3) and on eight realised weeks (Experiment 4), and then measures response time.
+Section 5.1 first prices Kalshi thresholds from listed options. They are one-asset digitals with a closed form, so this tests the inputs and not the solver. Section 5.2 then takes Polymarket’s weekly ranking of eight coins, an eight-asset digital with no closed form. It sets out the model and the solver, tests them on 500 simulated weeks (Experiment 3) and on eight realised weeks (Experiment 4), and ends with response time.
 
 ### 5.1 Kalshi thresholds are one-asset digitals
 
@@ -488,13 +500,13 @@ Note. MLP rows average two seeds and KAN rows use one. Realised volatility excee
 
 On real paths the MLP solver stays within a cent of the reference and forecasts the winner as well as it does. Its hourly Brier score is 0.471 against the reference’s 0.469, and both far better than the uniform price or the current leader, except in the last hours, when the leader is almost always right. Its hedge cuts the root mean square P&L of a short contract from 31.2¢ to 10.6¢ per $1, although realised volatility exceeded the calibration in seven weeks. With eight weeks the hedge cannot be told apart from the reference delta’s. The KAN’s hedge is 26% worse than the reference’s.
 
-Figure 6. The solver tracks the reference through a week the current leader got wrong.
+Figure 8. The solver tracks the reference through a week the current leader got wrong.
 
 ![Hourly prices of two ranking contracts in the week of November 23 from the solver and the reference](figures/bsde_ranking_week.png)
 
 Note. Week of November 23, 2026, along the realised Binance path. DOGE led for most of the week and HYPE overtook it in the final hour. Solid lines are the MLP solver, dotted lines the conditional Monte Carlo reference. Vertical lines mark five days and six hours before settlement.
 
-Figure 7. Every hedge removes most of the risk; the MLP comes close to the reference and the KAN trails.
+Figure 9. Every hedge removes most of the risk; the MLP comes close to the reference and the KAN trails.
 
 ![Hedged P&L of a short ranking contract under each method’s delta, simulated and realised](figures/bsde_ranking_hedge.png)
 
