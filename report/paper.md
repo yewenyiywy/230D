@@ -228,6 +228,10 @@ Table 2. What we report, and why.
 
 ## 3. Today’s Price: A Controlled Benchmark
 
+**The question.** If all that is wanted is one price today, how do the solvers compare with the traditional methods, and does the network inside them matter? This is the simplest task, and exact answers exist for it, so every error can be measured.
+
+**Roadmap.** Section 3.1 gives the settings. Section 3.2 compares prices and deltas at time 0. Section 3.3 follows the hedge along whole paths. Section 3.4 compares cost. Section 3.5 explains why a delta can be wrong when the price is right.
+
 ### 3.1 Settings
 
 We follow Zhou’s settings. Prices and strikes are 100, maturity is one year and the rate is 5%. The 10-asset basket has volatility 20% and equicorrelation 0.3. The 100-asset basket has correlation 0.2 and time-varying volatility σ(t) = 0.20 + 0.05 sin(2πt). Each case is run with the arithmetic-average call and a $1 digital on the same threshold. Black–Scholes gives the one-asset reference. Monte Carlo with 500,000 antithetic pairs gives the basket prices, and conditional Monte Carlo gives the basket deltas: given each asset’s own shocks, the basket is lognormal in the common shock. The terminal-loss solver uses 40 time steps for one asset and 50 otherwise, batches of 128 and ten seeds, trained for 400 and for 2,000 steps on a GPU.
@@ -285,9 +289,13 @@ Note. Top: one-asset delta against the spot price at two dates, with the exact B
 
 *What does a KAN connection show?* Each $\phi_{qp}$ in equation (15) is a curve of one variable and can be drawn. The first-layer curves of the price are smooth and close to straight lines, so the curvature of delta is built in the second layer. The plots show where the network spends its capacity. They do not give a formula for the hedge.
 
+> **What Section 3 shows.** For one price today, Monte Carlo is the better tool. Both networks price within 0.4% of the reference, but Monte Carlo is one to two orders of magnitude faster. The two networks differ in the hedge and not in the price: under time-varying volatility the delta is about 20% off, only the KAN corrects it with more training, and the KAN leaves less hedging error at two to three times the training time.
+
 ## 4. Values and Hedges Away From Time 0
 
-Once trained, a value-and-hedge solver returns a value and a hedge ratio at any time and state for the cost of one forward pass. Monte Carlo must run a fresh inner simulation at each such point. We test whether that trade pays off in two experiments on basket calls with up to 100 assets.
+**The question.** Section 3 set the solver the task that Monte Carlo does best. Many uses need more than one price. Exposure profiles, hedge simulations and repeated rebalancing need the value and the delta at thousands of future states. There Monte Carlo must run a fresh inner simulation at every state, while a trained value-and-hedge solver needs one forward pass. Does training the solver pay off in that setting?
+
+**Roadmap.** Section 4.1 gives the market and settings. Section 4.2 (Experiment 1) scores values and deltas at 10,000 future nodes of a basket that has an exact solution, at 10, 50 and 100 assets. Section 4.3 (Experiment 2) hedges a basket that has no closed form and compares the risk each method leaves.
 
 ### 4.1 Market and settings
 
@@ -363,9 +371,13 @@ Note. Each point is one method, 50 assets. The horizontal axis includes training
 
 Neither solver’s hedge is distinguishable from nested Monte Carlo with 10,000 inner paths, which costs 0.007 seconds per node. Levy’s approximation hedges equally well at negligible cost but misprices the option by 1.39%, about 50 times the solvers’ error. At 10 assets its price error is 1.87% and the MLP’s excess of 0.026 is marginally significant. Discrete rebalancing dominates the hedging error, so any reasonably accurate delta lands near the same floor. The two costs of the solver arise at different times. Training, about 150 seconds for the MLP, can be done before trading starts. During trading the MLP returns a delta in about 1.5 microseconds per node, about 450 times faster than nested Monte Carlo with 1,000 inner paths, which needs 14 seconds for the 20,000 nodes of this experiment.
 
+> **What Section 4 shows.** When values and hedges are needed at many states, the solver pays off. The trained MLP is about as accurate as nested Monte Carlo with 1,000 inner paths at about 1/140 of the cost per node. Its per-asset delta errors grow with the number of assets but largely cancel in the hedge. Without a closed form it prices about 50 times more accurately than moment matching. The KAN does no better than the MLP here and costs about ten times as much to train.
+
 ## 5. Application: Prediction Markets
 
-A prediction-market contract pays $1 if an event happens. When the event is a price crossing a level, the contract is a digital option. We first price one-asset Kalshi thresholds from listed options, which tests the inputs and not the solver. We then turn to a contract the traditional tools handle badly: a weekly ranking of eight coins on Polymarket.
+**The question.** Sections 3 and 4 use simulated markets. Do their conclusions hold for contracts that trade? A prediction-market contract pays $1 if an event happens. When the event is a price crossing a level, the contract is a digital option, so the tools of the earlier sections apply.
+
+**Roadmap.** We take two contracts chosen as a contrast. Section 5.1 prices Kalshi thresholds, one-asset digitals that have a closed form, from listed options. This tests the inputs and not the solver. Section 5.2 takes Polymarket’s weekly ranking of eight coins, an eight-asset digital with no closed form. It sets out the model and the solver, tests them on 500 simulated weeks (Experiment 3) and on eight realised weeks (Experiment 4), and then measures response time.
 
 ### 5.1 Kalshi thresholds are one-asset digitals
 
@@ -480,6 +492,8 @@ Table 10. Response time for one state: all eight prices and their 64 hedge ratio
 | Conditional MC, 20,000 draws (reference) | 7.1 ms | 0 |
 
 Plain Monte Carlo with 1,000 draws responds about as fast as the MLP but leaves twice its excess hedging risk. The Monte Carlo methods that hedge better take 8 to 85 times longer. For one state the network’s time is mostly framework overhead. In batches, for a book of positions or a set of risk scenarios, the MLP costs 1.8 microseconds per state, 80 to 660 times less than plain Monte Carlo (Table 8). Response time is paid on every rebalance, and training is paid once. Hourly hedging of one contract needs 168 hedge decisions a week, and minute-level hedging about 10,000. The faster the rebalancing and the larger the book, the larger the solver’s advantage. The solver also needs only a simulator. Under dynamics with no tractable density, the likelihood-ratio and conditional estimators are unavailable and Monte Carlo would have to difference an indicator. We did not test such dynamics.
+
+> **What Section 5 shows.** A solver is worth using only where the contract needs one. For one-asset Kalshi thresholds the option smile sets the price and the network adds nothing. For the eight-coin ranking the MLP solver returns all eight prices and their hedges in 0.08 milliseconds, forecasts the winner as well as the reference, and cuts the hedged risk of a short contract by about two thirds over eight realised weeks.
 
 ## 6. Discussion and Conclusion
 

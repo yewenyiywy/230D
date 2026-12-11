@@ -224,7 +224,7 @@ def report(source, target):
         keepWithNext=True,
     )
     body = style("body", fontSize=10.4, leading=13.4, spaceAfter=7, alignment=TA_LEFT)
-    lead = style("lead", fontSize=10.8, leading=15.2, spaceAfter=10)
+    lead = style("lead", fontSize=10.4, leading=14.2)
     item = style(
         "item", fontSize=10.4, leading=13.4, spaceAfter=4, leftIndent=14, firstLineIndent=-14
     )
@@ -312,9 +312,22 @@ def report(source, target):
         elif block.startswith("### "):
             story.append(Paragraph(inline(block[4:]), sub))
         elif block.startswith("> "):
-            # The lead: the section's finding, stated before the evidence.
+            # A callout: the conclusion of a section, set apart in a shaded box.
             text = " ".join(line.removeprefix("> ") for line in block.splitlines())
-            story.append(Paragraph(inline(text), lead))
+            box = Table([[Paragraph(inline(text), lead)]], colWidths=[doc.width])
+            box.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#eef5f5")),
+                        ("LINEBEFORE", (0, 0), (0, -1), 2.5, TEAL),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 11),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                        ("TOPPADDING", (0, 0), (-1, -1), 8),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                    ]
+                )
+            )
+            story.extend([Spacer(1, 4), KeepTogether([box]), Spacer(1, 10)])
         elif block.startswith("|"):
             raw = [line.strip("| ").split("|") for line in block.splitlines()]
             cooked = [
