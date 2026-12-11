@@ -572,69 +572,27 @@ Plain Monte Carlo with 1,000 draws responds about as fast as the MLP but leaves 
 
 ## 7. Discussion and Conclusion
 
-### 7.1 Findings
+### 7.1 Discussion
 
-The findings follow the order of the experiments. The comparison of the two networks runs through all three and comes last.
+When is a Deep BSDE solver worth using to price and hedge? The three sets of experiments give one answer: it depends on what the solver is asked for. If one price is wanted, it is not worth using, because Monte Carlo is as accurate and much faster. If what is wanted is a function that returns a value and a hedge at any time and in any state, it is.
 
-#### 7.1.1 One price today (Section 4)
+The reason lies in how the two methods incur their cost. Monte Carlo has no cost up front, but it simulates afresh every time it is asked. The solver pays once for training, and each later query is a single forward pass. The line between them is therefore set by how many times the question is asked, and not by how many assets there are. Section 4 asks once, and Monte Carlo wins. Section 5 asks ten thousand times, and the trained MLP costs about 1/140 of nested Monte Carlo per node. The market maker of Section 6.2 asks every hour; the training is finished before the market opens, and each answer then takes 0.08 milliseconds.
 
-1. *For a single price, Monte Carlo is the better tool.* Both networks price calls and digitals on up to 100 assets within 0.4% of the reference, but Monte Carlo is one to two orders of magnitude faster (Sections 4.2 and 4.4).
-2. *A right price can come with a wrong delta.* Under time-varying volatility the 100-asset delta at time 0 stays about 20% too high long after the price has converged. The cause is the volatility path, not the number of assets: the network learns the level of the control before its shape through time (Sections 4.2 and 4.5).
-3. *The hedge separates the networks where the price does not.* At 2,000 steps only the KAN has corrected its delta, and it leaves less hedging error in eleven of twelve comparisons, at 1.9 to 3.5 times the training time. The MLP’s delta improved after 8,000 steps in a one-seed check (Sections 4.3 to 4.5).
+Accuracy is not one number here. The price converges before the hedge does. In Section 4 the price error was already within 0.4% while the delta was still 20% off, because the loss separates the error of the price from the error of the hedge. In the other direction, an inaccurate delta does not mean a poor hedge. In Section 5 the per-asset delta error reaches 15% while the hedged risk stays within 1.6% of the best available, because the errors offset across assets. A solver should therefore be judged by the risk its hedge leaves. Judging it by the price alone flatters it, and judging it by the delta at single points is too harsh. Zhou (2025) reports price errors only, and this is the step we add.
 
-#### 7.1.2 Values and hedges at many future states (Section 5)
-
-4. *The solver pays off when values and hedges are needed at many states.* At 10,000 future nodes the trained MLP matches nested Monte Carlo with 1,000 inner paths on value and hedge at about 1/140 of the cost per node (Section 5.2).
-5. *More assets raise the delta error but not the value error or the hedging risk.* From 10 to 100 assets the value error stays at 3.1–3.3%, the MLP’s per-asset delta error rises from 3% to 15%, and its hedged risk stays within 1.6% of the exact delta’s, because the errors offset across assets and discrete rebalancing dominates (Section 5.2).
-6. *Without a closed form the solver prices more accurately than an approximation.* For the arithmetic basket it is about 50 times more accurate than moment matching and hedges as well as nested Monte Carlo with 10,000 inner paths (Section 5.3).
-
-#### 7.1.3 Prediction-market contracts (Section 6)
-
-7. *A one-asset contract does not need a solver.* For Kalshi thresholds the option smile sets the price, 0.70¢ from the midpoint against 2.95¢ with flat volatility, and the network adds nothing (Section 6.1).
-8. *For the eight-coin ranking the solver works as a quoting and hedging engine.* It returns coherent prices and hedges at any hour. On simulated weeks its hedge leaves 9% more risk than the reference. On real weeks it forecasts the winner as well as the reference and cuts hedged risk by two thirds (Section 6.2).
-9. *Training time and response time are different costs.* Training is done once, before the hedge is needed. During trading the trained network answers a single state 8 to 85 times faster than Monte Carlo of better hedge quality, and 80 to 660 times faster per state in batches (Section 6.2).
-
-#### 7.1.4 The two networks (Sections 4 to 6)
-
-10. *The KAN’s advantage is confined to time 0.* Its time-0 delta and hedging error were better in Section 4. At future nodes, in hedging and on the ranking contract it matched or trailed the MLP at about ten times the training cost.
-11. *The structure of the hedge network mattered more than the choice of network.* Building the payoff into the hedge, the basket gradient in (13) and the ranking identities in (24), was needed for both. Without the basket gradient the 50-asset delta error rises to about 25% and the hedge deteriorates (Sections 5.2 and 6.2).
+On the choice of network, the KAN’s advantage appears only at time 0, where it learns the delta sooner and leaves less hedging error. Handal and Hirano (2026) report comparable pricing accuracy and better hedging for a KAN on basket options, and our benchmark at time 0 agrees on both counts. The advantage did not carry over to the larger tasks: at future states and on the ranking contract the KAN matched or trailed the MLP at about ten times the training cost. What mattered more than the kind of network was the structure of the hedge network. Both networks reached a usable hedge only once the form of the payoff had been built into it.
 
 ### 7.2 Limitations
 
-The limitations are grouped by the section they qualify.
+The most important limitation bears on the main conclusion. Every experiment uses geometric Brownian motion and a linear pricing equation. This is the setting most favourable to Monte Carlo, so the solver’s advantage may be understated. The settings where it should gain most, a nonlinear pricing equation or dynamics without a tractable density, are untested. Our references also depend on the Gaussian assumption, so under other dynamics the comparisons themselves would have to be redesigned.
 
-#### 7.2.1 Data (Section 2)
+The second limitation is the strength of the evidence. Sections 5 and 6 use one or two seeds for each configuration, and the explanation in Section 4.5 comes from one seed. The market samples are small: three to six holdout dates for Kalshi and eight weeks for the ranking contract. On those eight weeks the reference price is the model’s own and not a market quote, and quote timestamps do not show that both legs of a hedge could have been traded together. The conclusions about real markets are therefore preliminary.
 
-- *Simulated markets are Gaussian.* Every simulated experiment uses geometric Brownian motion, where Monte Carlo can sample exactly.
-- *Market samples are small.* Three to six Kalshi holdout dates and eight ranking weeks.
-- *Quotes are not fills.* Quote timestamps do not establish that both legs could be traded together, and Polymarket’s ranking books were too thin to compare quotes at all.
-
-#### 7.2.2 Method (Section 3)
-
-- *Linear pricing only.* The setting where the solver should gain most, a nonlinear pricing equation or dynamics without a tractable density, is untested.
-- *One size per network.* Neither network was tuned, and the KAN was run in one configuration per experiment.
-
-#### 7.2.3 One price today (Section 4)
-
-- *Delta at time 0 only.* Later deltas are judged only through the hedging error.
-- *Equal steps, not equal time.* The KAN had the same number of steps as the MLP and two to three and a half times the seconds.
-- *One seed for Figures 3 to 5.* The explanation of Section 4.5 rests on one fit of each network, with networks of about 1,200 parameters.
-
-#### 7.2.4 Values and hedges at many future states (Section 5)
-
-- *Two seeds.* Results are means of two seeds.
-- *Timing.* The solvers trained five at a time on a shared CPU while Monte Carlo ran alone, which favours Monte Carlo. The 100-asset runs were made on a different machine and are not timed.
-- *The hedging experiment stops at 50 assets.* Only Experiment 1 was run at 100.
-
-#### 7.2.5 Prediction-market contracts (Section 6)
-
-- *Fixed weekly parameters.* Each ranking solver is trained for one week’s calibrated volatilities and correlations. Re-estimating them during the week would require retraining or a network that takes them as inputs.
-- *Hourly hedging only.* Faster rebalancing raises the number of hedge requests, which favours the solver, but it also needs a finer training grid, and we did not test it.
-- *The reference on real paths is a model.* The price gap on realised weeks is measured against the model’s own conditional Monte Carlo price, and the ranking contract has a tractable reference only because the dynamics are Gaussian.
+The third limitation concerns the size of the cost differences. The KAN and the MLP were compared at equal training steps and not at equal time. The solvers were trained several at a time on a shared CPU while Monte Carlo ran alone, which favours Monte Carlo. The ranking contract was hedged hourly only, with parameters held fixed through each week. These choices change how many times faster the solver is. They do not change the direction of the result.
 
 ### 7.3 Conclusion
 
-Deep BSDE solvers price high-dimensional basket options accurately, but for one price at one date plain Monte Carlo is the better tool. Their value is the trained function: one network that returns a value and a hedge at any time and state for microseconds each. That replaces the nested simulations needed for exposure profiles, hedge simulations and quoting, and it prices payoffs without closed forms more accurately than standard approximations. The weekly coin ranking shows the same trade in a live market. The solver becomes a quoting and hedging engine for an eight-asset digital that Monte Carlo handles only with special estimators. It is trained before the market opens and then answers each hedge request in a fraction of a millisecond, an advantage that grows with the rebalancing frequency. The MLP was the better network for this work. The KAN’s better time-0 delta did not survive the move to future states, and it cost about ten times as much to train.
+Deep BSDE solvers price high-dimensional options accurately, but their value lies in the trained function and not in a single price. When one price is needed, Monte Carlo is the better tool. When prices and hedges are needed again and again across times and states, the solver is trained once and each query after that costs far less than a new simulation, including for contracts without a closed form. In our experiments the MLP was the more practical network, and building the payoff into the hedge network mattered more than the choice between the two. These conclusions rest on Gaussian dynamics and small samples. The next step is to test them under nonlinear pricing and on a longer market sample.
 
 ## Reproducibility and data availability
 
