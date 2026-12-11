@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import argparse
 import html
+import io
 import re
 from pathlib import Path
 
 from matplotlib import get_data_path
+from matplotlib.font_manager import FontProperties
+from matplotlib.mathtext import math_to_image
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import letter
@@ -19,6 +22,7 @@ from reportlab.platypus import (
     KeepTogether,
     PageBreak,
     Paragraph,
+    Preformatted,
     SimpleDocTemplate,
     Spacer,
     Table,
@@ -31,44 +35,103 @@ GREY = colors.HexColor("#52627b")
 
 
 def register_fonts():
+    """STIX, a Times-style serif with wide symbol coverage that ships with matplotlib."""
     folder = Path(get_data_path()) / "fonts" / "ttf"
-    for name, suffix in (("DejaVu", ""), ("DejaVu-Bold", "-Bold"), ("DejaVu-Italic", "-Oblique")):
-        pdfmetrics.registerFont(TTFont(name, str(folder / f"DejaVuSans{suffix}.ttf")))
+    for name, file in (
+        ("Serif", "STIXGeneral"),
+        ("Serif-Bold", "STIXGeneralBol"),
+        ("Serif-Italic", "STIXGeneralItalic"),
+        ("Serif-BoldItalic", "STIXGeneralBolIta"),
+    ):
+        pdfmetrics.registerFont(TTFont(name, str(folder / f"{file}.ttf")))
+    pdfmetrics.registerFont(TTFont("DejaVu-Mono", str(folder / "DejaVuSansMono.ttf")))
     pdfmetrics.registerFontFamily(
-        "DejaVu",
-        normal="DejaVu",
-        bold="DejaVu-Bold",
-        italic="DejaVu-Italic",
-        boldItalic="DejaVu-Bold",
+        "Serif",
+        normal="Serif",
+        bold="Serif-Bold",
+        italic="Serif-Italic",
+        boldItalic="Serif-BoldItalic",
+    )
+
+
+# Unicode super- and subscripts the serif font lacks, set as real super- and subscripts.
+SUPER = dict(zip("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺ⁱⁿ", "0123456789−+in", strict=True))
+SUB = dict(zip("₀₁₂₃₄₅₆₇₈₉ᵢⱼₖₘₙₜ", "0123456789ijkmnt", strict=True))
+
+
+def scripts(text):
+    text = re.sub(
+        f"[{''.join(SUPER)}]+",
+        lambda m: "<super>" + "".join(SUPER[c] for c in m.group()) + "</super>",
+        text,
+    )
+    return re.sub(
+        f"[{''.join(SUB)}]+",
+        lambda m: "<sub>" + "".join(SUB[c] for c in m.group()) + "</sub>",
+        text,
     )
 
 
 def style(name, **kwargs):
     return ParagraphStyle(
         name,
-        fontName=kwargs.pop("fontName", "DejaVu"),
+        fontName=kwargs.pop("fontName", "Serif"),
         textColor=kwargs.pop("textColor", NAVY),
         **kwargs,
     )
 
 
 def inline(text):
-    tokens = re.split(r"(\[[^\]]+\]\(https?://[^)]+\)|\*\*[^*]+\*\*|`[^`]+`)", text)
+    tokens = re.split(r"(\[[^\]]+\]\(https?://[^)]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)", text)
     rendered = []
     for token in tokens:
         link = re.fullmatch(r"\[([^\]]+)\]\((https?://[^)]+)\)", token)
         if link:
             label, url = link.groups()
             rendered.append(
-                f'<a href="{html.escape(url)}" color="#066e71">{html.escape(label)}</a>'
+                f'<a href="{html.escape(url)}" color="#066e71">{scripts(html.escape(label))}</a>'
             )
         elif token.startswith("**") and token.endswith("**"):
-            rendered.append(f"<b>{html.escape(token[2:-2])}</b>")
+            rendered.append(f"<b>{scripts(html.escape(token[2:-2]))}</b>")
+        elif len(token) > 2 and token.startswith("*") and token.endswith("*"):
+            rendered.append(f"<i>{scripts(html.escape(token[1:-1]))}</i>")
         elif token.startswith("`") and token.endswith("`"):
             rendered.append(html.escape(token[1:-1]))
         else:
-            rendered.append(html.escape(token))
+            rendered.append(scripts(html.escape(token)))
     return "".join(rendered)
+
+
+def equation(source, width):
+    """Draw one display formula with matplotlib's TeX subset; ``\\tag{n}`` becomes its number."""
+    tag = re.search(r"\\tag\{([^}]+)\}", source)
+    tex = re.sub(r"\\tag\{[^}]+\}", "", source).strip()
+    buffer = io.BytesIO()
+    math_to_image(
+        f"${tex}$",
+        buffer,
+        dpi=400,
+        format="png",
+        color="#172949",
+        prop=FontProperties(size=10.5, math_fontfamily="stix"),
+    )
+    buffer.seek(0)
+    graphic = Image(buffer)
+    graphic.drawWidth = graphic.imageWidth * 72 / 400
+    graphic.drawHeight = graphic.imageHeight * 72 / 400
+    number = Paragraph(f"({tag.group(1)})" if tag else "", style("eqno", fontSize=8.6, alignment=2))
+    row = Table([[graphic, number]], colWidths=[width - 34, 34])
+    row.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (0, 0), 22),
+                ("TOPPADDING", (0, 0), (-1, -1), 2),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
+    return row
 
 
 def decorator(canvas, doc):
@@ -76,14 +139,14 @@ def decorator(canvas, doc):
     canvas.setTitle(doc.title)
     canvas.setAuthor("MFE 230D course project")
     canvas.setFillColor(TEAL)
-    canvas.setFont("DejaVu-Bold", 7.5)
+    canvas.setFont("Serif-Bold", 7.5)
     canvas.drawString(doc.leftMargin, height - 35, "MFE 230D  /  DERIVATIVES FINAL PROJECT")
     canvas.setStrokeColor(colors.HexColor("#cbd8df"))
     canvas.line(doc.leftMargin, height - 44, width - doc.rightMargin, height - 44)
     canvas.line(doc.leftMargin, 43, width - doc.rightMargin, 43)
-    canvas.setFont("DejaVu", 7.5)
+    canvas.setFont("Serif", 7.5)
     canvas.setFillColor(GREY)
-    canvas.drawString(doc.leftMargin, 28, "PRICING PREDICTION-MARKET DIGITALS")
+    canvas.drawString(doc.leftMargin, 28, "DEEP BSDE PRICING AND HEDGING WITH MLP AND KAN NETWORKS")
     canvas.drawRightString(width - doc.rightMargin, 28, str(doc.page))
 
 
@@ -99,42 +162,104 @@ def report(source, target):
         topMargin=60,
         bottomMargin=52,
     )
-    title = style("title", fontSize=26, leading=31, fontName="DejaVu-Bold", spaceAfter=10)
+    title = style("title", fontSize=27, leading=31, fontName="Serif-Bold", spaceAfter=10)
     section = style(
         "section",
-        fontSize=15,
+        fontSize=16,
         leading=20,
-        fontName="DejaVu-Bold",
+        fontName="Serif-Bold",
         spaceBefore=13,
         spaceAfter=7,
         keepWithNext=True,
     )
     sub = style(
         "sub",
-        fontSize=11,
+        fontSize=12,
         leading=15,
-        fontName="DejaVu-Bold",
+        fontName="Serif-Bold",
         spaceBefore=10,
         spaceAfter=5,
         keepWithNext=True,
     )
-    body = style("body", fontSize=9.3, leading=12.5, spaceAfter=7, alignment=TA_LEFT)
-    caption = style("caption", fontSize=8.0, leading=12, spaceAfter=10, textColor=GREY)
-    reference = style("reference", fontSize=8.0, leading=11, spaceAfter=3)
-    cell = style("cell", fontSize=8.0, leading=11)
-    header = style(
-        "header", fontSize=8.0, leading=11, fontName="DejaVu-Bold", textColor=colors.white
+    body = style("body", fontSize=10.4, leading=13.4, spaceAfter=7, alignment=TA_LEFT)
+    lead = style("lead", fontSize=10.8, leading=15.2, spaceAfter=10)
+    item = style(
+        "item", fontSize=10.4, leading=13.4, spaceAfter=4, leftIndent=14, firstLineIndent=-14
     )
+    caption = style(
+        "caption", fontSize=9.4, leading=12.4, spaceBefore=4, spaceAfter=5, fontName="Serif-Bold"
+    )
+    note = style("note", fontSize=8.8, leading=11.4, spaceAfter=10, textColor=GREY)
+    code = style("code", fontSize=7.9, leading=10.8, fontName="DejaVu-Mono")
+    reference = style("reference", fontSize=8.8, leading=11.4, spaceAfter=3)
+    cell = style("cell", fontSize=8.9, leading=11.2)
+    header = style(
+        "header", fontSize=8.9, leading=11.2, fontName="Serif-Bold", textColor=colors.white
+    )
+    figure_value = style("figure_value", fontSize=17, leading=21, fontName="Serif-Bold")
+    figure_text = style("figure_text", fontSize=8.0, leading=11, textColor=GREY)
     story = []
-    pending_figure = None
     in_references = False
     blocks = re.split(r"\n\s*\n", manuscript)
-    for block in blocks:
-        if pending_figure is not None and not block.startswith("Figure"):
-            story.append(pending_figure)
-            pending_figure = None
+    index = 0
+    while index < len(blocks):
+        block = blocks[index]
+        index += 1
         if block == "<!-- pagebreak -->":
             story.append(PageBreak())
+        elif block.startswith("<!-- stats -->"):
+            # Headline numbers: "- **value** what it measures", two to a row.
+            cells = []
+            for line in block.splitlines()[1:]:
+                value, text = re.fullmatch(r"- \*\*([^*]+)\*\* (.+)", line).groups()
+                colour = TEAL if len(cells) % 2 == 0 else NAVY
+                cells.append(
+                    [
+                        Paragraph(
+                            f'<font color="{colour.hexval()}">{inline(value)}</font>', figure_value
+                        ),
+                        Paragraph(inline(text), figure_text),
+                    ]
+                )
+            rows = [cells[start : start + 2] for start in range(0, len(cells), 2)]
+            box = Table(rows, colWidths=[doc.width / 2] * 2, hAlign="LEFT")
+            box.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#eef5f5")),
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                        ("TOPPADDING", (0, 0), (-1, -1), 7),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                    ]
+                )
+            )
+            story.extend([box, Spacer(1, 9)])
+        elif block.startswith("$$") and block.endswith("$$"):
+            story.append(equation(" ".join(block[2:-2].split()), doc.width))
+        elif block.startswith("```"):
+            # Pseudocode: kept verbatim in a shaded box.
+            listing = Preformatted("\n".join(block.splitlines()[1:-1]), code)
+            box = Table([[listing]], colWidths=[doc.width])
+            box.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#eef5f5")),
+                        ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                        ("TOPPADDING", (0, 0), (-1, -1), 8),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                    ]
+                )
+            )
+            group = [box, Spacer(1, 8)]
+            if (
+                story
+                and getattr(story[-1], "style", None) is not None
+                and story[-1].style.name == "table_caption"
+            ):
+                group.insert(0, story.pop())
+            story.append(KeepTogether(group))
         elif block.startswith("# "):
             story.append(Paragraph(inline(block[2:]), title))
         elif block.startswith("## "):
@@ -142,12 +267,16 @@ def report(source, target):
             story.append(Paragraph(inline(block[3:]), section))
         elif block.startswith("### "):
             story.append(Paragraph(inline(block[4:]), sub))
+        elif block.startswith("> "):
+            # The lead: the section's finding, stated before the evidence.
+            text = " ".join(line.removeprefix("> ") for line in block.splitlines())
+            story.append(Paragraph(inline(text), lead))
         elif block.startswith("|"):
             raw = [line.strip("| ").split("|") for line in block.splitlines()]
             cooked = [
-                [Paragraph(inline(item.strip()), header if index == 0 else cell) for item in row]
-                for index, row in enumerate(raw)
-                if index != 1
+                [Paragraph(inline(item.strip()), header if row == 0 else cell) for item in cells]
+                for row, cells in enumerate(raw)
+                if row != 1
             ]
             count = len(cooked[0])
             widths = [doc.width * 0.31] + [doc.width * 0.69 / (count - 1)] * (count - 1)
@@ -169,25 +298,36 @@ def report(source, target):
                 )
             )
             story.extend([table, Spacer(1, 7)])
-        elif figure := re.fullmatch(r"!\[[^\]]*\]\(([^)]+)\)", block):
-            path = source.parent / figure.group(1)
+        elif block.startswith("Figure ") and index < len(blocks) and blocks[index].startswith("!["):
+            # A figure is its finding (above), the image, and a note on what is plotted (below).
+            path = source.parent / re.fullmatch(r"!\[[^\]]*\]\(([^)]+)\)", blocks[index]).group(1)
+            index += 1
             graphic = Image(str(path))
             ratio = graphic.imageHeight / graphic.imageWidth
             graphic.drawWidth = 0.92 * doc.width
             graphic.drawHeight = graphic.drawWidth * ratio
-            pending_figure = graphic
-        elif pending_figure is not None:
-            story.append(KeepTogether([pending_figure, Paragraph(inline(block), caption)]))
-            pending_figure = None
-        elif block.startswith("- "):
-            list_style = reference if in_references else body
-            story.extend(
-                Paragraph("• " + inline(line[2:]), list_style) for line in block.splitlines()
-            )
+            group = [Paragraph(inline(block), caption), graphic]
+            if index < len(blocks) and blocks[index].startswith("Note. "):
+                group.append(Paragraph(inline(blocks[index].removeprefix("Note. ")), note))
+                index += 1
+            story.append(KeepTogether(group))
+        elif block.startswith(("Table ", "Algorithm ")):
+            keep = ParagraphStyle("table_caption", parent=caption, keepWithNext=True)
+            story.append(Paragraph(inline(" ".join(block.splitlines())), keep))
+        elif block.startswith("Note. "):
+            story.append(Paragraph(inline(block.removeprefix("Note. ")), note))
+        elif block.startswith("- ") or re.match(r"\d+\. ", block):
+            for line in block.splitlines():
+                if in_references:
+                    story.append(Paragraph("• " + inline(line[2:]), reference))
+                else:
+                    mark, text = line.split(" ", 1)
+                    story.append(
+                        Paragraph(("•" if mark == "-" else mark) + "  " + inline(text), item)
+                    )
+            story.append(Spacer(1, 3))
         else:
             story.append(Paragraph(inline(" ".join(block.splitlines())), body))
-    if pending_figure is not None:
-        story.append(pending_figure)
     doc.build(story, onFirstPage=decorator, onLaterPages=decorator)
 
 

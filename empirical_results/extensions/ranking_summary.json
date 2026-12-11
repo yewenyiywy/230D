@@ -71,30 +71,31 @@
       "weeks": 3
     },
     "holdout_5d": {
-      "archived_price_count": 32,
+      "archived_price_count": 40,
       "coherent_comparison_weeks": 0,
-      "current_leader_winners_called": 0,
+      "current_leader_winners_called": 1,
       "historical": {
         "actual_trade_mae_cents": null,
         "coherent_clob_mae_cents": null,
-        "log_loss": 1.7416540529421982,
-        "multiclass_brier": 0.8138928495898436,
-        "winners_called": 0
+        "log_loss": 1.5315406032723637,
+        "multiclass_brier": 0.7094773242812499,
+        "winners_called": 1
       },
       "hybrid": {
         "actual_trade_mae_cents": null,
         "coherent_clob_mae_cents": null,
-        "log_loss": 1.751177945733955,
-        "multiclass_brier": 0.816640210703125,
-        "winners_called": 0
+        "log_loss": 1.5379161644103079,
+        "multiclass_brier": 0.71111056065625,
+        "winners_called": 1
       },
       "market_total_by_week": {
         "2026-11-02": 3.8350000000000004,
         "2026-11-09": 2.7249999999999996,
         "2026-11-16": 3.73,
-        "2026-11-23": 3.84
+        "2026-11-23": 3.84,
+        "2026-11-30": 4.0
       },
-      "options_anchored_coin_weeks": 7,
+      "options_anchored_coin_weeks": 8,
       "trade_matched_outcomes": 0,
       "trade_matched_weeks": 0,
       "uniform": {
@@ -103,33 +104,34 @@
         "log_loss": 2.0794415416798357,
         "multiclass_brier": 0.875
       },
-      "weeks": 4
+      "weeks": 5
     },
     "holdout_6h": {
-      "archived_price_count": 32,
+      "archived_price_count": 40,
       "coherent_comparison_weeks": 0,
-      "current_leader_winners_called": 4,
+      "current_leader_winners_called": 5,
       "historical": {
         "actual_trade_mae_cents": 22.622500000000002,
         "coherent_clob_mae_cents": null,
-        "log_loss": 0.2608644676188167,
-        "multiclass_brier": 0.13120695000000002,
-        "winners_called": 4
+        "log_loss": 0.20869157409505337,
+        "multiclass_brier": 0.10496556000000001,
+        "winners_called": 5
       },
       "hybrid": {
         "actual_trade_mae_cents": 21.830625000000005,
         "coherent_clob_mae_cents": null,
-        "log_loss": 0.2634328659456104,
-        "multiclass_brier": 0.13164615373046876,
-        "winners_called": 4
+        "log_loss": 0.21074629275648832,
+        "multiclass_brier": 0.105316922984375,
+        "winners_called": 5
       },
       "market_total_by_week": {
         "2026-11-02": 3.9650000000000003,
         "2026-11-09": 3.9749999999999996,
         "2026-11-16": 3.7499999999999996,
-        "2026-11-23": 3.5349999999999997
+        "2026-11-23": 3.5349999999999997,
+        "2026-11-30": 4.0
       },
-      "options_anchored_coin_weeks": 5,
+      "options_anchored_coin_weeks": 7,
       "trade_matched_outcomes": 1,
       "trade_matched_weeks": 1,
       "uniform": {
@@ -138,7 +140,7 @@
         "log_loss": 2.0794415416798357,
         "multiclass_brier": 0.875
       },
-      "weeks": 4
+      "weeks": 5
     }
   },
   "skipped": {}

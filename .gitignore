@@ -35,3 +35,8 @@ mlruns/
 /empirical_results/figures/
 /empirical_results/extensions/spx_ladder.png
 /empirical_results/extensions/ranking_winners.png
+
+# Deep BSDE run logs and the ranking experiment's node-level arrays (hundreds of MB; rerun the jobs)
+/empirical_results/bsde/logs/
+/empirical_results/bsde/ranking/logs/
+/empirical_results/bsde/ranking/*.npz
