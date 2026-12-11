@@ -6,6 +6,7 @@ import argparse
 import html
 import io
 import re
+import tempfile
 from pathlib import Path
 
 from matplotlib import get_data_path
@@ -81,12 +82,44 @@ def style(name, **kwargs):
     )
 
 
-def inline(text):
-    tokens = re.split(r"(\[[^\]]+\]\(https?://[^)]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)", text)
+MATH_DIR = Path(tempfile.mkdtemp(prefix="paper-math-"))
+MATH_CACHE = {}
+
+
+def inline_math(tex, size):
+    """One inline formula as an image tag that sits on the text baseline."""
+    key = (tex, size)
+    if key not in MATH_CACHE:
+        path = MATH_DIR / f"{len(MATH_CACHE)}.png"
+        depth = math_to_image(
+            f"${tex}$",
+            str(path),
+            dpi=400,
+            format="png",
+            color="#172949",
+            prop=FontProperties(size=size, math_fontfamily="stix"),
+        )
+        graphic = Image(str(path))
+        width, height = graphic.imageWidth * 72 / 400, graphic.imageHeight * 72 / 400
+        MATH_CACHE[key] = (
+            f'<img src="{path}" width="{width:.2f}" height="{height:.2f}" valign="{-depth:.2f}"/>'
+        )
+    return MATH_CACHE[key]
+
+
+def inline(text, size=10.4):
+    # Inline math is $...$ whose opening dollar is not followed by a digit or a space,
+    # so that money amounts such as $1 are left alone.
+    tokens = re.split(
+        r"(\[[^\]]+\]\(https?://[^)]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\$(?![\d\s])[^$\n]*?(?<!\s)\$)",
+        text,
+    )
     rendered = []
     for token in tokens:
         link = re.fullmatch(r"\[([^\]]+)\]\((https?://[^)]+)\)", token)
-        if link:
+        if len(token) > 2 and token.startswith("$") and token.endswith("$"):
+            rendered.append(inline_math(token[1:-1], size))
+        elif link:
             label, url = link.groups()
             rendered.append(
                 f'<a href="{html.escape(url)}" color="#066e71">{scripts(html.escape(label))}</a>'
@@ -274,7 +307,10 @@ def report(source, target):
         elif block.startswith("|"):
             raw = [line.strip("| ").split("|") for line in block.splitlines()]
             cooked = [
-                [Paragraph(inline(item.strip()), header if row == 0 else cell) for item in cells]
+                [
+                    Paragraph(inline(item.strip(), 8.9), header if row == 0 else cell)
+                    for item in cells
+                ]
                 for row, cells in enumerate(raw)
                 if row != 1
             ]
