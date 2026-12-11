@@ -156,7 +156,7 @@ class RankingMarket:
                 m = mean[:, None, j] + z @ coef[j]
                 u = (m - top) / sd[:, None, j]
                 p[:, j] = ndtr(u).mean(1)
-                dens = np.exp(-u**2 / 2) / (SQRT_2PI * sd[:, None, j])  # (n, k)
+                dens = np.exp(-(u**2) / 2) / (SQRT_2PI * sd[:, None, j])  # (n, k)
                 dl[:, j] = (dens[..., None] * (eye[j] - eye[best])).mean(1)
             prices[s : s + step], deltas[s : s + step] = p, dl
         return prices, deltas
