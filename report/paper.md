@@ -8,8 +8,6 @@ MFE 230D research project · Lex Qiu, Wenyi Ye, Aditya Aryan · December 2026
 
 How does a deep backward stochastic differential equation (Deep BSDE) solver compare with traditional methods for pricing and hedging options on many assets, and does the network inside it matter? We train solvers built on a multilayer perceptron (MLP) and on a Kolmogorov–Arnold network (KAN), and compare them with Monte Carlo, nested Monte Carlo and moment matching on price accuracy, delta accuracy, hedging error and cost. The answer depends on how many values are needed. For one price today, Monte Carlo is faster, and a solver whose price is right can still give a wrong delta. When the value and the hedge are needed at many future states, the trained solver is the cheaper method. At 10,000 future states of a 50-asset basket, and with training already paid for, the MLP solver costs about 1/140 of nested Monte Carlo with 1,000 inner paths per state, at a similar hedging error. Between the two networks, the MLP was the better choice: the KAN learned the delta sooner at time 0, but away from time 0 it matched or trailed the MLP and took longer to train. We conclude that the value of the solver is the trained function, which gives a value and a hedge at any time and state, and not a single price. All experiments assume geometric Brownian motion, use few seeds, and rest on small market samples.
 
-The paper is organised as follows. Section 2 describes the simulated markets and the market data. Section 3 states the BSDE, the two solvers and the methods they are compared with. Section 4 tests one price today on 1, 10 and 100 assets. Section 5 tests values and hedges at future states on 10, 50 and 100 assets. Section 6 applies the solver to two prediction-market contracts, a Kalshi threshold and a Polymarket ranking of eight coins. Section 7 discusses the results and their limits.
-
 **Keywords** · Deep BSDE, Kolmogorov–Arnold networks, delta hedging, nested Monte Carlo, basket options, digital options, prediction markets
 
 ## 1. Introduction
@@ -25,6 +23,8 @@ Our question is how a Deep BSDE solver with an MLP or a KAN compares with tradit
 3. *Real prediction-market contracts* (Section 6). The contracts are digital options. A single-asset threshold contract is a check on option-implied pricing. A weekly ranking of eight coins is a high-dimensional digital without a closed form, and it is the case the solver was built for.
 
 The number of assets in each setting is chosen as follows. Section 4 uses 1, 10 and 100, the cases of Zhou (2025), which run from a closed form to the largest basket in that benchmark. Section 5 uses 10, 50 and 100 for values and deltas at future states, and 10 and 50 for the hedging experiment, whose reference is the most expensive to compute. In Section 6 the contracts fix the number: one index for a Kalshi threshold and eight coins for the Polymarket ranking. The effect of the number of assets is therefore measured in Sections 4 and 5, and Section 6 shows two fixed points.
+
+The rest of the paper is organised as follows. Section 2 describes the simulated markets and the market data. Section 3 states the BSDE, the two solvers and the methods they are compared with. Sections 4, 5 and 6 take the three settings in turn. Section 7 discusses the results and their limits.
 
 ## 2. Data
 
