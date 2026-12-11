@@ -26,9 +26,17 @@ The number of assets in each setting is chosen as follows. Section 3 uses 1, 10 
 
 ## 2. Method
 
+Section 2 has three parts, shown in Figure 1. Section 2.1 states the problem: one equation whose unknowns are the price and the hedge. Sections 2.2 to 2.4 solve it. Sections 2.2 and 2.3 are two solvers for the same equation, the first for a price today and the second for the price at every future state, and Section 2.4 describes the neural network that sits inside either of them, an MLP or a KAN. Sections 2.5 and 2.6 say how the answers are judged: the traditional methods and reference values we compare with, and the measures we report. Two solvers and two networks give four combinations, and all four are run.
+
+Figure 1. The map of Section 2: one equation, two solvers that share a choice of network, and the yardsticks for judging them.
+
+![Map of Section 2](figures/method_map.png)
+
+Note. Arrows from Section 2.1 mean that both solvers solve its equation. Arrows from Section 2.4 mean that either network can be placed in either solver.
+
 ### 2.1 What a BSDE is, and why price with one
 
-A derivative’s price is usually written as the solution of a partial differential equation (PDE), the Black–Scholes equation and its multi-asset versions. The equation is solved backwards in time. The value at expiry is known, because it is the payoff, and the value today is the unknown. Finite-difference methods solve it on a grid of asset prices. With $d$ assets and $m$ grid points per asset the grid has $m^d$ nodes, so the method stops being usable beyond three or four assets. This is the curse of dimensionality, and it is the starting point of Zhou (2025).
+This subsection states the problem that the rest of Section 2 solves. A derivative’s price is usually written as the solution of a partial differential equation (PDE), the Black–Scholes equation and its multi-asset versions. The equation is solved backwards in time. The value at expiry is known, because it is the payoff, and the value today is the unknown. Finite-difference methods solve it on a grid of asset prices. With $d$ assets and $m$ grid points per asset the grid has $m^d$ nodes, so the method stops being usable beyond three or four assets. This is the curse of dimensionality, and it is the starting point of Zhou (2025).
 
 A *backward stochastic differential equation* (BSDE) states the same problem along random paths instead of on a grid ([Pardoux and Peng, 1990](https://doi.org/10.1016/0167-6911%2890%2990082-6); [El Karoui, Peng and Quenez, 1997](https://doi.org/10.1111/1467-9965.00022)). An ordinary stochastic differential equation starts from a known value today and runs forward. A BSDE fixes the value at the end and asks for two processes: $Y$, which must arrive at that value, and $Z$, which says how $Y$ has to respond to each random shock on the way.
 
@@ -56,7 +64,7 @@ For the linear problems in this paper Monte Carlo also escapes the curse of dime
 
 ### 2.2 The terminal-loss solver
 
-Sections 2.2 and 2.3 give two numerical methods for the one equation (2). Both make the same three substitutions: the unknowns become trainable objects, the integral becomes a sum of hedge gains $G_k$ over the time steps, and the requirement that the equation hold on every path becomes a squared error averaged over simulated paths. Table 1 sets them side by side.
+This subsection gives the first of two numerical methods for equation (2), and Section 2.3 gives the second. Both make the same three substitutions: the unknowns become trainable objects, the integral becomes a sum of hedge gains $G_k$ over the time steps, and the requirement that the equation hold on every path becomes a squared error averaged over simulated paths. Table 1 sets them side by side.
 
 Table 1. How each solver turns equation (2) into something that can be trained.
 
@@ -130,7 +138,7 @@ Two details matter in practice. Call payoffs are divided by 10 during training s
 
 ### 2.3 The value-and-hedge solver
 
-The terminal-loss solver gives $\hat{V}_0$ for one starting state. It cannot say what the option is worth three months later at other prices, because it never learns $V(t, S)$. Sections 4 and 5 need exactly that, so the second solver solves the same equation (2) and learns one more object. It has two networks: $\hat{V}(t, x)$ for the price at every state and $\hat{\Delta}(t, x)$ for the delta, in shares as in (2).
+This subsection gives the second method, which solves the same equation (2) and also learns the price at every state. The terminal-loss solver gives $\hat{V}_0$ for one starting state. It cannot say what the option is worth three months later at other prices, because it never learns $V(t, S)$. Sections 4 and 5 need exactly that, so the second solver learns one more object. It has two networks: $\hat{V}(t, x)$ for the price at every state and $\hat{\Delta}(t, x)$ for the delta, in shares as in (2).
 
 The hedge gain over step $k$ is the delta times the realised change in discounted prices:
 
@@ -166,7 +174,7 @@ where $\alpha$ is a learned basket delta and $\eta$ a small learned per-asset co
 
 ### 2.4 Two networks: MLP and KAN
 
-Either kind of network can serve as $\mathcal{N}_\theta$ in (6) and as $\hat{V}$ and $\hat{\Delta}$ in Section 2.3. The MLP mixes its inputs with weight matrices and applies one fixed curve, SiLU, to every unit. With two hidden layers and input vector $u$:
+Both solvers contain a neural network, and this subsection describes the two kinds we compare. Either kind can serve as $\mathcal{N}_\theta$ in (6) and as $\hat{V}$ and $\hat{\Delta}$ in Section 2.3. The MLP mixes its inputs with weight matrices and applies one fixed curve, SiLU, to every unit. With two hidden layers and input vector $u$:
 
 $$ \mathcal{N}_{\mathrm{MLP}}(u) = \mathrm{silu}\left(W_2\,\mathrm{silu}\left(W_1 u + b_1\right) + b_2\right), \qquad \mathrm{silu}(u) = \dfrac{u}{1+e^{-u}} \tag{14} $$
 
@@ -178,7 +186,7 @@ In the MLP what is learned is how to mix the inputs. In the KAN what is learned 
 
 ### 2.5 Traditional baselines and references
 
-*Monte Carlo* samples terminal states exactly with antithetic pairs and estimates the delta pathwise. *Nested Monte Carlo* values a future state by running $K$ fresh inner paths from it. Drawing the terminal state in one exact step is the cheapest nested scheme. The stepped variant simulates every remaining date, as a path-dependent payoff or a model without an exact transition requires. *Moment matching* ([Levy, 1992](https://doi.org/10.1016/0261-5606%2892%2990013-N)) replaces the arithmetic basket by a lognormal with the same first two moments and differentiates the resulting Black formula. For indicator payoffs the pathwise delta is zero, so Section 5.2 uses the *likelihood-ratio* delta and, as the reference, *conditional Monte Carlo*, which integrates one Gaussian shock analytically.
+This subsection lists what the solvers are compared with: three traditional methods, and the reference values that count as the right answer. *Monte Carlo* samples terminal states exactly with antithetic pairs and estimates the delta pathwise. *Nested Monte Carlo* values a future state by running $K$ fresh inner paths from it. Drawing the terminal state in one exact step is the cheapest nested scheme. The stepped variant simulates every remaining date, as a path-dependent payoff or a model without an exact transition requires. *Moment matching* ([Levy, 1992](https://doi.org/10.1016/0261-5606%2892%2990013-N)) replaces the arithmetic basket by a lognormal with the same first two moments and differentiates the resulting Black formula. For indicator payoffs the pathwise delta is zero, so Section 5.2 uses the *likelihood-ratio* delta and, as the reference, *conditional Monte Carlo*, which integrates one Gaussian shock analytically.
 
 The time-0 basket deltas of Section 3 also need a reference. By *delta* we mean there the sum of the per-asset deltas, the change in price when every asset rises by $1. Fix each asset’s own shocks $\xi^i$ over the year. With $T = 1$ and every asset starting at $S_0$, what is left of the basket level at expiry is one lognormal variable in the common shock $\xi^0$:
 
@@ -194,7 +202,7 @@ All CPU timings in Sections 4 and 5 come from one 10-core laptop. The solvers tr
 
 ### 2.6 What we measure
 
-The value-and-hedge solver outputs deltas directly. For the terminal-loss solver we report (9) for one asset, where there is no common shock, and (10) for baskets.
+This subsection defines the measures on which every method is scored. The value-and-hedge solver outputs deltas directly. For the terminal-loss solver we report (9) for one asset, where there is no common shock, and (10) for baskets.
 
 A delta at one state does not say how good the hedge is along a path. For that we hold the hedge on paths not used in training and look at what is left of the risk. In Section 3 this is a ratio, where 0 is a perfect hedge and 1 is no hedge:
 
@@ -241,7 +249,7 @@ The delta is another matter. In the 100-asset cases both networks overstate it b
 
 Delta error looks at one moment. Hedging error (18) follows the controls along whole paths. On that measure the KAN is lower than the MLP in eleven of twelve comparisons, each time significantly (p < 0.05). The twelfth, the ten-asset digital at 2,000 steps, is a tie at 0.45. At 2,000 steps the KAN’s hedging error is 25% lower for the ten-asset call and 34% lower for the 100-asset call.
 
-Figure 1. The KAN’s hedge leaves less risk than the MLP’s in eleven of twelve comparisons.
+Figure 2. The KAN’s hedge leaves less risk than the MLP’s in eleven of twelve comparisons.
 
 ![Delta error and hedging error by case, network and training length](figures/kan_delta.png)
 
@@ -257,9 +265,9 @@ Direct simulation beats both for a price. On one CPU the 100-asset digital took 
 
 ### 3.5 Why the delta can be wrong when the price is right
 
-The controls are functions we can plot, so we asked three questions of them. Figure 2 shows the answers for one seed.
+The controls are functions we can plot, so we asked three questions of them. Figure 3 shows the answers for one seed.
 
-Figure 2. Both networks learn the shape of delta. After short training the delta is too high when volatility is low and too low when it is high.
+Figure 3. Both networks learn the shape of delta. After short training the delta is too high when volatility is low and too low when it is high.
 
 ![Learned delta against spot, KAN edge functions, and delta through time](figures/kan_interpret.png)
 
@@ -299,7 +307,7 @@ Table 4. Values and deltas at 10,000 future nodes for 50 assets. Value error is 
 
 The solvers’ values and hedges are about as accurate as nested Monte Carlo with 1,000 inner paths, although their per-asset deltas are much less accurate. Most of the per-asset error offsets across assets and is diversified away in the hedge. For one MLP seed the basket-direction error is 4.6%, and weighting the error by its contribution to the hedge’s instantaneous variance gives 2.5%. The corresponding figures for nested Monte Carlo with 1,000 paths are 1.3% and 1.3%. The solver also learns the hedge on the 20-date grid itself, not the continuous-time delta. At 10 assets both solvers hedge slightly better than the exact continuous-time delta, with standard deviations of 1.589 and 1.588 against 1.592. The trained MLP costs 2.4 microseconds per node, about 140 times less than nested Monte Carlo at comparable hedge quality, after 163 seconds of training. The last two rows are an ablation with an unconstrained d-dimensional delta head. Without the basket-direction factorisation (13), the delta error at 50 assets rises to about 25% and the hedge deteriorates to 1.50.
 
-Figure 3. Both solvers track the exact exposure profile; nested Monte Carlo at a similar per-node cost is noisier.
+Figure 4. Both solvers track the exact exposure profile; nested Monte Carlo at a similar per-node cost is noisier.
 
 ![95% potential future exposure profile from three methods against the exact profile](figures/bsde_dynamic_pfe.png)
 
@@ -341,7 +349,7 @@ Table 6. Delta hedging the heterogeneous arithmetic basket call with 50 assets. 
 | Deep BSDE + MLP | 0.02% | 1.427 | +0.015 [−0.007, +0.039] | 1.5 × 10⁻⁶ |
 | Deep BSDE + KAN | 0.03% | 1.412 | +0.000 [−0.023, +0.024] | 3.2 × 10⁻⁵ |
 
-Figure 4. Only nested Monte Carlo with 100 inner paths is distinguishable from the best hedge.
+Figure 5. Only nested Monte Carlo with 100 inner paths is distinguishable from the best hedge.
 
 ![Hedged P&L standard deviation against total computation time](figures/bsde_hedge.png)
 
@@ -440,13 +448,13 @@ Note. MLP rows average two seeds and KAN rows use one. Realised volatility excee
 
 On real paths the MLP solver stays within a cent of the reference and forecasts the winner as well as it does. Its hourly Brier score is 0.471 against the reference’s 0.469, and both far better than the uniform price or the current leader, except in the last hours, when the leader is almost always right. Its hedge cuts the root mean square P&L of a short contract from 31.2¢ to 10.6¢ per $1, although realised volatility exceeded the calibration in seven weeks. With eight weeks the hedge cannot be told apart from the reference delta’s. The KAN’s hedge is 26% worse than the reference’s.
 
-Figure 5. The solver tracks the reference through a week the current leader got wrong.
+Figure 6. The solver tracks the reference through a week the current leader got wrong.
 
 ![Hourly prices of two ranking contracts in the week of November 23 from the solver and the reference](figures/bsde_ranking_week.png)
 
 Note. Week of November 23, 2026, along the realised Binance path. DOGE led for most of the week and HYPE overtook it in the final hour. Solid lines are the MLP solver, dotted lines the conditional Monte Carlo reference. Vertical lines mark five days and six hours before settlement.
 
-Figure 6. Every hedge removes most of the risk; the MLP comes close to the reference and the KAN trails.
+Figure 7. Every hedge removes most of the risk; the MLP comes close to the reference and the KAN trails.
 
 ![Hedged P&L of a short ranking contract under each method’s delta, simulated and realised](figures/bsde_ranking_hedge.png)
 
@@ -483,7 +491,7 @@ Plain Monte Carlo with 1,000 draws responds about as fast as the MLP but leaves 
 ### 6.2 Limitations
 
 - *Known, Gaussian dynamics.* Every experiment uses geometric Brownian motion, where Monte Carlo can sample exactly and the ranking contract has a tractable conditional reference. The setting where the solver should gain most, dynamics without a tractable density or a nonlinear pricing equation, is untested.
-- *Few seeds and configurations.* Sections 4 and 5.2 use one or two seeds and one size per network. Section 3 uses ten seeds but networks of about 1,200 parameters, checks the delta only at time 0, and draws Figure 2 from one seed.
+- *Few seeds and configurations.* Sections 4 and 5.2 use one or two seeds and one size per network. Section 3 uses ten seeds but networks of about 1,200 parameters, checks the delta only at time 0, and draws Figure 3 from one seed.
 - *Timing.* The solvers trained five at a time on a shared CPU while Monte Carlo ran alone, which favours Monte Carlo. Equal-time comparisons were not run. The 100-asset runs of Section 4.2 were made on a different machine and are not timed.
 - *Fixed parameters and hourly hedging.* Each ranking solver is trained for one week’s calibrated volatilities and correlations; re-estimating them during the week would require retraining or a network that takes them as inputs. We hedged hourly. Faster rebalancing raises the number of hedge requests, which favours the solver, but it also needs a finer training grid, and we did not test it.
 - *Small market samples.* Three to six Kalshi holdout dates and eight ranking weeks. Polymarket’s ranking books were too thin to compare quotes, and quote timestamps do not establish fillable hedges.
