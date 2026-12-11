@@ -21,6 +21,9 @@ ABLATION = OUT / "ablation_free_head"  # same runs with an unconstrained d-dimen
 FREE = " (free Δ head)"
 
 
+FIGURE_ASSETS = 50  # the figures show the 50-asset case whatever other sizes have been run
+
+
 def load(pattern, folder=OUT):
     return [json.loads(p.read_text()) for p in sorted(folder.glob(pattern))]
 
@@ -301,7 +304,7 @@ def main():
             )
         lines.append(f"| {d} | Exact delta (hedge floor) | | | | | {exact_std:.4f} | | | | |")
     if drows:
-        pfe_figure(drows, max(r["dimension"] for r in drows), FIGURES / "bsde_dynamic_pfe.png")
+        pfe_figure(drows, FIGURE_ASSETS, FIGURES / "bsde_dynamic_pfe.png")
 
     hrows = hedge_rows()
     lines += [
@@ -323,7 +326,7 @@ def main():
                 f" | {r['seconds'] - r['setup_seconds']:.2f} | {r['per_node_seconds']:.2e} |"
             )
     if hrows:
-        hedge_figure(hrows, max(r["dimension"] for r in hrows), FIGURES / "bsde_hedge.png")
+        hedge_figure(hrows, FIGURE_ASSETS, FIGURES / "bsde_hedge.png")
     text = "\n".join(lines) + "\n"
     (OUT / "summary.md").write_text(text)
     print(text)
