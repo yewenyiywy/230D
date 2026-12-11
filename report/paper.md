@@ -43,7 +43,7 @@ In both simulated markets the assets follow the geometric Brownian motion of equ
 
 *Benchmark market (Section 4).* Following Zhou (2025), all assets start at 100 and share one volatility and one pairwise correlation. There are three cases: one asset with volatility 20%; ten assets with volatility 20% and correlation 0.3; and 100 assets with correlation 0.2 and a volatility that varies through the year, σ(t) = 0.20 + 0.05 sin(2πt). In each case we price a call on the arithmetic average of the terminal prices, struck at 100, and a $1 digital that pays if the average ends above 100. The time grid has 40 steps for one asset and 50 otherwise. The reference price is the Black–Scholes formula for one asset and Monte Carlo with 500,000 antithetic pairs for the baskets. The reference delta is the Black–Scholes delta for one asset and, for the baskets, the conditional Monte Carlo estimator of Section 3.3.1 with 200,000 draws. Hedging error is measured on 4,096 new paths.
 
-*Heterogeneous market (Section 5).* Volatilities range from 10% to 60% across assets, and correlations come from one factor with loadings $\beta_i$ between 0.2 and 0.9, so that $\rho_{ij} = \beta_i\beta_j$. All assets start at 100 and there are 20 rebalancing dates. The options are at-the-money calls, struck at 100, on the geometric and on the arithmetic average of 10, 50 and 100 assets. The geometric basket has an exact value and delta at every date and state. The arithmetic basket has neither, and in this market it is visibly non-lognormal. Experiment 1 evaluates 500 scenario paths at all 20 dates, which gives 10,000 future nodes. Experiment 2 hedges along 1,000 new paths, with Monte Carlo from 2²² antithetic pairs as the reference price and nested Monte Carlo with 10,000 inner paths as the reference hedge.
+*Heterogeneous market (Section 5).* Volatilities range from 10% to 60% across assets, and correlations come from one factor with loadings $\beta_i$ between 0.2 and 0.9, so that $\rho_{ij} = \beta_i\beta_j$. All assets start at 100 and there are 20 rebalancing dates. The options are at-the-money calls, struck at 100, on the geometric and on the arithmetic average of 10, 50 and 100 assets. The geometric basket has an exact value and delta at every date and state. The arithmetic basket has neither, and in this market it is visibly non-lognormal. The accuracy test of Section 5.2 evaluates 500 scenario paths at all 20 dates, which gives 10,000 future nodes. The hedging test of Section 5.3 hedges along 1,000 new paths, with Monte Carlo from 2²² antithetic pairs as the reference price and nested Monte Carlo with 10,000 inner paths as the reference hedge.
 
 ### 2.2 Kalshi contracts and listed options
 
@@ -265,17 +265,17 @@ In Sections 5 and 6 we report the numerator directly, as the standard deviation 
 
 Table 3. What we report, and why.
 
-## 4. Today’s Price: A Controlled Benchmark
+## 4. One Price Today
 
 Sections 4 to 6 follow one question: when is a Deep BSDE solver worth using to price and hedge? We begin where the answer is easiest to check, with one price today. Exact references exist for it, so every error of the solver can be measured, and the two networks can be set directly against Black–Scholes and Monte Carlo.
 
-Section 4.1 gives the training settings. Section 4.2 compares prices and deltas at time 0, and Section 4.3 follows the hedge along whole paths. Section 4.4 compares cost. Section 4.5 then takes up the one result these comparisons leave unexplained: a delta that is wrong beside a price that is right.
+Section 4.1 gives the setup. Section 4.2 compares prices and deltas at time 0, and Section 4.3 follows the hedge along whole paths. Section 4.4 compares cost. Section 4.5 then takes up the one result these comparisons leave unexplained: a delta that is wrong beside a price that is right.
 
-### 4.1 Training settings
+### 4.1 Setup
 
 The cases, payoffs and references are those of the benchmark market in Section 2.1. The terminal-loss solver is trained on batches of 128 paths with ten seeds, for 400 steps and for 2,000 steps, on a GPU.
 
-### 4.2 Prices do not separate the networks; deltas do
+### 4.2 Price and delta accuracy
 
 | Payoff, assets | Price, MLP | Price, KAN | Delta, MLP, 400 steps | Delta, KAN, 400 steps | Delta, MLP, 2,000 steps | Delta, KAN, 2,000 steps |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -294,7 +294,7 @@ Every price is within 0.4% of its reference, and the error does not grow with th
 
 The delta is another matter. In the 100-asset cases both networks overstate it by about 20% after 400 steps, in every seed, while the price is right. Training five times longer leaves the MLP where it was, 19% too high for the call and 23% for the digital. It brings the KAN to within 2–5%, in all ten seeds and for both payoffs (p = 0.002). In one and ten dimensions the call deltas of both networks are within 1%. Digital deltas are noisier, and at 400 steps the MLP is the closer of the two in the one- and ten-asset cases.
 
-### 4.3 The KAN leaves less hedging error
+### 4.3 Hedging error
 
 Delta error looks at one moment. Hedging error (18) follows the controls along whole paths. On that measure the KAN is lower than the MLP in eleven of twelve comparisons, each time significantly (p < 0.05). The twelfth, the ten-asset digital at 2,000 steps, is a tie at 0.45. At 2,000 steps the KAN’s hedging error is 25% lower for the ten-asset call and 34% lower for the 100-asset call.
 
@@ -306,17 +306,17 @@ Note. Left: delta error from Table 4. Right: standard deviation of the hedged pa
 
 Digitals are hard for both networks. Hedging removes 81–91% of a call’s standard deviation and 41–63% of a digital’s, because the digital payoff jumps at the strike.
 
-### 4.4 For a price today, Monte Carlo is faster
+### 4.4 Cost
 
-Training time grows with the number of assets. On the GPU a 2,000-step fit takes the MLP 5–29 seconds and the KAN 10–98, so the KAN costs 1.9–3.5 times as long at equal steps. We did not run the comparison at equal time. In a check with one seed, the MLP’s ten-asset delta under time-varying volatility did converge, after 8,000 steps.
+For a price today, Monte Carlo is faster than either solver. On one CPU the 100-asset digital took 106 seconds to fit and 1.3 seconds to price by Monte Carlo. A European price today is a plain expectation, which is the case Monte Carlo handles best.
 
-Direct simulation beats both for a price. On one CPU the 100-asset digital took 106 seconds to fit and 1.3 seconds to price by Monte Carlo. A European price today is a plain expectation, which is the case Monte Carlo handles best.
+Between the two networks, the KAN takes longer to train, and training time grows with the number of assets. On the GPU a 2,000-step fit takes the MLP 5–29 seconds and the KAN 10–98, so the KAN costs 1.9–3.5 times as long at equal steps. We did not run the comparison at equal time. In a check with one seed, the MLP’s ten-asset delta under time-varying volatility did converge, after 8,000 steps.
 
 ### 4.5 Why the delta can be wrong when the price is right
 
 The comparison so far leaves one result unexplained. Both networks price every case within 0.4%, and yet in the 100-asset case their delta at time 0 is about 20% off. How can the price be right when the hedge is not? To answer, we look inside the trained networks in three ways. Every plot in this subsection comes from one seed.
 
-#### 4.5.1 Does the learned delta have the right shape?
+#### 4.5.1 Shape of the learned delta
 
 Each curve in Figure 3 is computed in the same way. We fix a date $t_k$ and take 71 spot prices $s_j$ evenly spaced from 70 to 140. At each one we evaluate the network at $x = \ln(s_j / S_0)$, read its control $\hat{Z}_k(s_j)$, and convert it to a delta with (9), which for one asset is $\hat{\Delta}(t_k, s_j) = e^{r t_k}\hat{Z}_k(s_j) / (s_j\,\sigma)$. The black curve is the Black–Scholes delta $\Delta_{\mathrm{BS}}$ at the same date and the same spot: $\Phi(d_1)$ for the call and $e^{-r\tau}\Phi'(d_2)/(s\,\sigma\sqrt{\tau})$ for the digital, with $\tau = T - t$ the time left. The networks are those trained for 2,000 steps on the one-asset call and digital, and the two dates are $t = 0.5$ and $t = 0.9$. The figure shows the whole range from 70 to 140. The error is measured only on the $n$ spots between 85 and 120, where most training paths travel:
 
@@ -330,7 +330,7 @@ Note. Solid lines are $t = 0.5$ and dashed lines $t = 0.9$. Black is the exact B
 
 Yes. Both networks learned the right shape: an S-curve from 0 to 1 for the call and, for the digital, a bump near the strike that grows taller and narrower towards expiry. The hedge is therefore not an artefact that happens to price well. The networks separate where the shape is sharpest. At $t = 0.9$ the digital’s exact delta peaks at 0.063; the KAN reaches 0.056 and the MLP 0.044. Between 85 and 120 the KAN’s RMSE for the digital is about a third of the MLP’s at both dates, 0.0010 against 0.0034 at $t = 0.5$ and 0.0038 against 0.0111 at $t = 0.9$. For the call the two are close at $t = 0.5$, and the KAN’s RMSE is about half the MLP’s at $t = 0.9$. Below 80 and above 130, where few training paths go, the KAN’s curve wobbles more than the MLP’s. These are observations from a single seed.
 
-#### 4.5.2 Where in time does the error sit?
+#### 4.5.2 Error over time
 
 The 20% error appeared only in the 100-asset case, which differs from the others in two ways: it has more assets, and its volatility changes through the year. To separate the two we run a controlled comparison. We keep ten assets and give them the volatility of the 100-asset case, $\sigma(t) = 0.20 + 0.05\sin(2\pi t)$, and we train each network for 400 steps and for 8,000 steps. At each of 25 dates $t_k$ we set every asset to 100, read the common-shock control, and turn it into a delta with (10), $\sum_i \hat{\Delta}_k^i = e^{r t_k}\hat{Z}_k^0 / (S\,\sigma_k\sqrt{\rho})$. The reference is conditional Monte Carlo at the same date. Reading the figure needs one fact about the loss. Write $G_k^{*}$ for the step gain under the true control. Up to the error from using discrete time steps, the loss (8) is the sum of two terms:
 
@@ -346,7 +346,7 @@ Note. Dotted lines are 400 training steps and solid lines 8,000. Black is the co
 
 It sits in the shape of the control through time. By (4) the true control is proportional to volatility, so it rises to a peak near $t = 0.25$ and falls to a trough near $t = 0.75$. After 400 steps both networks have its average level and its downward trend, but as a nearly straight line: they miss the rise to the peak and the fall to the trough. Because (10) divides the control by $\sigma_k$, a straight line gives a delta that is wrong date by date. For the MLP it is 23% too high at $t = 0$, 9% too low at the peak, about right at $t = 0.5$ and 19% too high at the trough, and the KAN’s numbers are almost the same. These are errors at single dates. Table 4 reports the first of them, the error at $t = 0$, which is the largest. Averaged over the 25 dates the gap is smaller, 10% for the MLP and 9% for the KAN. After 8,000 steps both networks follow the wave more closely. The average gap falls to 7% for the MLP and 4% for the KAN, and the error at $t = 0$ falls to 5% and 1%. So the MLP’s delta does improve when it is trained long enough, and the finding of Table 4 that only the KAN corrects its delta is a statement about 2,000 steps. The cause of the error is the volatility path and not the number of assets: ten assets reproduce it, and ten assets with constant volatility have call deltas within 1% (Table 4).
 
-#### 4.5.3 What does a KAN connection show?
+#### 4.5.3 One KAN connection
 
 Figure 5 has ten lines because the first layer of the KAN has ten outputs. Take one of them, output $q$. By (15) its connection from the log return carries a function of one variable, $\phi_{q1}(u) = w_{q1}\,\mathrm{silu}(u) + \sum_m c_{q1m}\,\psi_m(u)$, where input 1 is the log return $x = \ln(s / S_0)$. At each of 201 spot prices $s$ from 60 to 165 we compute this function and subtract its value at the strike, which equals $S_0 = 100$:
 
@@ -364,17 +364,17 @@ It shows which connections the network relies on, and little more. The ten curve
 
 > **What Section 4 shows.** For one price today, Monte Carlo is the better tool. Both networks price within 0.4% of the reference, but Monte Carlo is one to two orders of magnitude faster. The two networks differ in the hedge and not in the price: under time-varying volatility the delta at time 0 is about 20% off, and at 2,000 steps only the KAN has corrected it. Given 8,000 steps the MLP’s delta improves too in a one-seed check. The KAN also leaves less hedging error, at two to three times the training time.
 
-## 5. Values and Hedges Away From Time 0
+## 5. Values and Hedges at Many Future States
 
 Section 4 compared the methods on a single price, and Monte Carlo won. A single price is rarely what is needed. If the option must be quoted and re-hedged tomorrow, next week and in many different market states, is a one-price comparison still the right one? Each new state costs Monte Carlo a fresh inner simulation, while a trained value-and-hedge solver answers with one forward pass. This section tests whether training the solver pays off in that setting, on basket calls with up to 100 assets.
 
-Section 5.1 gives the training settings. Section 5.2 starts with a basket that has an exact solution, so that values and deltas can be checked node by node (Experiment 1). Section 5.3 moves to a basket with no closed form, where the hedge has to be judged by the risk it leaves (Experiment 2).
+Section 5.1 gives the setup. Section 5.2 starts with a basket that has an exact solution, so that values and deltas can be checked node by node. Section 5.3 moves to a basket with no closed form, where the hedge has to be judged by the risk it leaves.
 
-### 5.1 Training settings
+### 5.1 Setup
 
 The market and the options are those of the heterogeneous market in Section 2.1. Each solver run uses 3,000 Adam steps with batches of 512 paths, and we report the mean of two seeds.
 
-### 5.2 Experiment 1: values and deltas at future nodes
+### 5.2 Value and delta accuracy (geometric basket)
 
 Risk calculations such as exposure profiles, hedge simulations and margin need the option’s value and delta along many simulated scenarios. We start with a payoff that has an exact solution, the geometric basket call, so that every value and every delta can be checked directly at the node where it is computed. The 10,000 nodes are those of Section 2.1.
 
@@ -421,9 +421,9 @@ Note. Mean of two seeds for the solvers. The 100-asset runs were made on a diffe
 
 The experiment is repeated at 10 and 100 assets in Table 6. The value error does not depend on the number of assets: it is 3.1–3.3% for both solvers at every size. The per-asset delta error does. It rises from 3% to 11% to 15% for the MLP and from 3% to 17% to 28% for the KAN, while nested Monte Carlo stays at 1.5% with 1,000 inner paths because each asset’s delta is estimated separately. The hedge is much less sensitive than the delta. The MLP’s hedged standard deviation is within 1.6% of the exact delta’s at every size, and the KAN’s within 1.3%, which is about what nested Monte Carlo with 1,000 inner paths achieves. Cost moves the other way. From 10 to 50 assets the per-node cost of nested Monte Carlo with 1,000 inner paths rises fourfold, from 8.5 × 10⁻⁵ to 3.4 × 10⁻⁴ seconds, and the MLP’s by less than twofold, from 1.4 × 10⁻⁶ to 2.4 × 10⁻⁶. The MLP’s cost advantage therefore grows from about 60 times to about 140 times.
 
-### 5.3 Experiment 2: hedging an arithmetic basket without a closed form
+### 5.3 Hedging without a closed form (arithmetic basket)
 
-Experiment 1 could check each value and delta against an exact answer at the same node. The payoff that actually needs a numerical method offers no such check: the arithmetic basket call has no closed-form value or delta. The evaluation therefore changes in two ways. The price today is compared with a Monte Carlo estimate from 2²² antithetic pairs, which is accurate enough to stand in for the truth. The hedge cannot be checked node by node, so it is judged by its result. We sell the option, rebalance with each method’s delta at the 20 dates along 1,000 fresh paths, and compare the standard deviation of the hedged P&L with that of nested Monte Carlo with 10,000 inner paths, the most accurate baseline, on the same paths.
+Section 5.2 could check each value and delta against an exact answer at the same node. The payoff that actually needs a numerical method offers no such check: the arithmetic basket call has no closed-form value or delta. The evaluation therefore changes in two ways. The price today is compared with a Monte Carlo estimate from 2²² antithetic pairs, which is accurate enough to stand in for the truth. The hedge cannot be checked node by node, so it is judged by its result. We sell the option, rebalance with each method’s delta at the 20 dates along 1,000 fresh paths, and compare the standard deviation of the hedged P&L with that of nested Monte Carlo with 10,000 inner paths, the most accurate baseline, on the same paths.
 
 | Method | Price error | Hedged P&L std | Excess std [95% CI] | Seconds per node |
 | --- | --- | --- | --- | --- |
@@ -446,17 +446,17 @@ Neither solver’s hedge is distinguishable from nested Monte Carlo with 10,000 
 
 > **What Section 5 shows.** When values and hedges are needed at many states, the solver pays off. The trained MLP is about as accurate as nested Monte Carlo with 1,000 inner paths at about 1/140 of the cost per node. Its per-asset delta errors grow with the number of assets but largely cancel in the hedge. Without a closed form it prices about 50 times more accurately than moment matching. The KAN does no better than the MLP here and costs about ten times as much to train.
 
-## 6. Application: Prediction Markets
+## 6. Prediction-Market Contracts
 
 The last step is to put the same question to contracts that trade. A prediction-market contract pays $1 if an event happens, and when the event is a price crossing a level the contract is a digital option. We take two such contracts. They differ in the way Sections 4 and 5 differ: the first needs one price and has a closed form, and the second needs many prices and hedges and has none.
 
-Sections 6.1 and 6.2 follow the same four steps. Each first writes the contract as a payoff, then says how it is priced, then reports the main result, and last takes up the further questions that the contract raises. Section 6.1 does this for Kalshi thresholds and Section 6.2 for Polymarket’s weekly ranking.
+Sections 6.1 and 6.2 follow the same four steps. Each first writes the contract as a payoff, then says how it is priced, then reports the results, and last takes up the further questions that the contract raises. Section 6.1 does this for Kalshi thresholds and Section 6.2 for Polymarket’s weekly ranking.
 
 ### 6.1 Kalshi thresholds: a one-asset digital
 
 A Kalshi threshold has a closed-form benchmark, so the question here is not whether a solver is needed. It is how much the volatility input matters for matching the market’s midpoint.
 
-#### 6.1.1 The contract
+#### 6.1.1 Contract
 
 A threshold contract pays $1 if its reference index $S_T$ ends above a level $K$ at time $T$. With $\mathbb{Q}$ the pricing measure, its payoff and its price are
 
@@ -468,7 +468,7 @@ $$ p(K) = -\dfrac{\partial C}{\partial K} \tag{20} $$
 
 A range contract, which pays if the index ends between two levels, is the difference of two thresholds. The contracts, the option quotes and the holdout dates are described in Section 2.2.
 
-#### 6.1.2 Three ways to price it
+#### 6.1.2 Pricing methods
 
 The first is Black–76 with one flat volatility $\sigma$, where $F$ is the forward:
 
@@ -482,7 +482,7 @@ The smile is an SVI curve ([Gatheral and Jacquier, 2014](https://arxiv.org/abs/1
 
 $$ w(k) = a + b\left(\rho_s\,(k-m) + \sqrt{(k-m)^2 + s^2}\right) \tag{23} $$
 
-#### 6.1.3 Result: the smile matters and the network does not
+#### 6.1.3 Results
 
 | Contract group | Quotes / dates | Black–76 | Deep BSDE | SVI smile |
 | --- | --- | --- | --- | --- |
@@ -512,7 +512,7 @@ A Kalshi quote outside this band would be an arbitrage against listed options. T
 
 The ranking contract is the opposite case to the Kalshi threshold. It has no closed form, and a market maker must update eight prices and their hedges every time the coins move, so both the speed of a quote and the quality of the hedge matter.
 
-#### 6.2.1 The contract
+#### 6.2.1 Contract
 
 The contract on coin $j$ pays $1 if coin $j$ has the highest return over the week (Section 2.3). Write $x_t^i$ for the log return of coin $i$ since the week opened and $T$ for the end of the week. The payoff of contract $j$ and its price at time $t$ in state $x$ are
 
@@ -520,7 +520,7 @@ $$ g_j = \mathbf{1}\{x_T^j = \max_i x_T^i\}, \qquad p_j(t, x) = \mathbb{Q}\left(
 
 The contract is a digital option on the largest of eight correlated returns, and it has no closed form. It is the contract that the method of Section 3 is meant for. Each price $p_j$ is a probability that is updated as information arrives, and such a probability is a martingale. Each price therefore satisfies equation (2): the payoff equals today’s price plus the gains from holding the right amounts of the eight coins. The unknowns are again a price and a hedge, now eight prices and an 8 × 8 matrix of hedge ratios, and they are needed at every hour of the week and in every state the coins may reach.
 
-#### 6.2.2 How we price and hedge it
+#### 6.2.2 Pricing and hedging method
 
 *Model.* The state is each coin’s log return since the week opened. Coins follow correlated geometric Brownian motion with zero drift in price, so that each contract’s price is a probability and a martingale. Each week is calibrated on the 26-day window of Section 2.3: historical volatilities, which range from 33% to 133% a year, and the sample correlation shrunk 25% towards the identity.
 
@@ -532,9 +532,9 @@ The two identities follow from the contract. A move shared by all coins does not
 
 *Reference and competitors.* Monte Carlo plays two parts here. As the reference it is run with enough draws to be taken as the truth: a conditional Monte Carlo estimator integrates the winner’s own Gaussian shock analytically, with 20,000 draws per node. As a competitor it is run with the 1,000 or 10,000 draws that a live quote could afford. Because the payoff is an indicator, the pathwise delta is zero on every path, so the competitor uses likelihood-ratio deltas ([Glasserman, 2003](https://doi.org/10.1007/978-0-387-21617-1)). In either part, every new hour needs a fresh simulation.
 
-#### 6.2.3 Results on simulated and realised weeks
+#### 6.2.3 Results on 500 simulated weeks
 
-*Experiment 3: 500 simulated weeks.* On the 500 simulated weeks of Section 2.3 we evaluate every method at all 84,000 hourly nodes against the reference. The hedge column sells each contract and holds the method’s deltas hourly; it reports the standard deviation of the P&L per $1 contract, averaged over the eight contracts.
+On the 500 simulated weeks of Section 2.3 we evaluate every method at all 84,000 hourly nodes against the reference. The hedge column sells each contract and holds the method’s deltas hourly; it reports the standard deviation of the P&L per $1 contract, averaged over the eight contracts.
 
 | Method | Price error | Delta error | Hedged P&L std [vs reference, 95% CI] | Seconds per node |
 | --- | --- | --- | --- | --- |
@@ -553,7 +553,9 @@ Note. Solver rows average two seeds; their intervals are for seed 0. Training to
 
 Hedging removes about three quarters of the P&L standard deviation of a short ranking contract. The rest comes from the jumps in a digital’s value as the leader changes between hourly rebalances. The MLP solver prices every node to within about a cent and leaves 9% more hedging risk than the reference delta. Plain Monte Carlo with 1,000 draws leaves 17% more at 80 times the MLP’s cost per node. With 10,000 draws plain Monte Carlo hedges better than the solver, at 660 times its cost per node. The gradient variant has a slightly better price, a slightly worse hedge and six times the training time. The KAN is worse on every measure and took almost thirteen times as long to train as the MLP.
 
-*Experiment 4: eight realised weeks.* We train a solver for each of the eight settled weeks, then run it along the week’s realised hourly Binance path. Two things in this experiment come from the market and one comes from the model. The coin prices are Binance’s, and the winner of each week is the coin that Polymarket paid. The reference price along the way is not a market price. It is the conditional Monte Carlo price under our calibrated model, evaluated at the states the market actually visited. The price gap in Table 10 therefore measures how far a method is from the model’s own reference on real paths, and says nothing about Polymarket’s quotes. Those quotes cannot serve as a benchmark, for the reasons given in Section 2.3. The market enters the scores in two other ways. Each method’s hourly prices are scored against the realised winner, and its hedge is backtested on the realised path. Every contract is sold at the reference’s opening price, so the hedge is the only difference.
+#### 6.2.4 Results on eight realised weeks
+
+We train a solver for each of the eight settled weeks, then run it along the week’s realised hourly Binance path. Two things in this experiment come from the market and one comes from the model. The coin prices are Binance’s, and the winner of each week is the coin that Polymarket paid. The reference price along the way is not a market price. It is the conditional Monte Carlo price under our calibrated model, evaluated at the states the market actually visited. The price gap in Table 10 therefore measures how far a method is from the model’s own reference on real paths, and says nothing about Polymarket’s quotes. Those quotes cannot serve as a benchmark, for the reasons given in Section 2.3. The market enters the scores in two other ways. Each method’s hourly prices are scored against the realised winner, and its hedge is backtested on the realised path. Every contract is sold at the reference’s opening price, so the hedge is the only difference.
 
 | Method | Price gap | Brier, every hour | Brier, 5 days left | Brier, 6 hours left | Hedged P&L [vs reference, 95% CI] |
 | --- | --- | --- | --- | --- | --- |
@@ -583,7 +585,7 @@ Figure 9. Every hedge removes most of the risk; the MLP comes close to the refer
 
 Note. Left: standard deviation across 500 simulated weeks, averaged over the eight contracts (Table 9). Right: root mean square across 64 realised contracts (Table 10).
 
-#### 6.2.4 Further question: how fast is a quote?
+#### 6.2.5 Further question: quote speed
 
 The solver turns an eight-asset digital into a quoting and hedging engine, and its two costs fall at different times. Training, 433 seconds for the MLP here, uses only data from before the week opens, so it is finished before the first quote. What matters during the week is the response time: how long a hedge request takes once the coins move.
 
