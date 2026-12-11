@@ -534,7 +534,7 @@ The two identities follow from the contract. A move shared by all coins does not
 
 #### 6.2.3 Results on simulated and realised weeks
 
-*Experiment 3: a simulated week.* On the 500 simulated weeks of Section 2.3 we evaluate every method at all 84,000 hourly nodes against the reference. The hedge column sells each contract and holds the method’s deltas hourly; it reports the standard deviation of the P&L per $1 contract, averaged over the eight contracts.
+*Experiment 3: 500 simulated weeks.* On the 500 simulated weeks of Section 2.3 we evaluate every method at all 84,000 hourly nodes against the reference. The hedge column sells each contract and holds the method’s deltas hourly; it reports the standard deviation of the P&L per $1 contract, averaged over the eight contracts.
 
 | Method | Price error | Delta error | Hedged P&L std [vs reference, 95% CI] | Seconds per node |
 | --- | --- | --- | --- | --- |
