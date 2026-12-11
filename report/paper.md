@@ -269,6 +269,8 @@ Table 3. What we report, and why.
 
 Sections 4 to 6 follow one question: when is a Deep BSDE solver worth using to price and hedge? We begin where the answer is easiest to check, with one price today. Exact references exist for it, so every error of the solver can be measured, and the two networks can be set directly against Black–Scholes and Monte Carlo.
 
+Section 4.1 gives the training settings. Section 4.2 compares prices and deltas at time 0, and Section 4.3 follows the hedge along whole paths. Section 4.4 compares cost. Section 4.5 then takes up the one result these comparisons leave unexplained: a delta that is wrong beside a price that is right.
+
 ### 4.1 Training settings
 
 The cases, payoffs and references are those of the benchmark market in Section 2.1. The terminal-loss solver is trained on batches of 128 paths with ten seeds, for 400 steps and for 2,000 steps, on a GPU.
@@ -366,6 +368,8 @@ It shows which connections the network relies on, and little more. The ten curve
 
 Section 4 compared the methods on a single price, and Monte Carlo won. A single price is rarely what is needed. If the option must be quoted and re-hedged tomorrow, next week and in many different market states, is a one-price comparison still the right one? Each new state costs Monte Carlo a fresh inner simulation, while a trained value-and-hedge solver answers with one forward pass. This section tests whether training the solver pays off in that setting, on basket calls with up to 100 assets.
 
+Section 5.1 gives the training settings. Section 5.2 starts with a basket that has an exact solution, so that values and deltas can be checked node by node (Experiment 1). Section 5.3 moves to a basket with no closed form, where the hedge has to be judged by the risk it leaves (Experiment 2).
+
 ### 5.1 Training settings
 
 The market and the options are those of the heterogeneous market in Section 2.1. Each solver run uses 3,000 Adam steps with batches of 512 paths, and we report the mean of two seeds.
@@ -446,6 +450,8 @@ Neither solver’s hedge is distinguishable from nested Monte Carlo with 10,000 
 
 The last step is to put the same question to contracts that trade. A prediction-market contract pays $1 if an event happens, and when the event is a price crossing a level the contract is a digital option. We take two such contracts. They differ in the way Sections 4 and 5 differ: the first needs one price and has a closed form, and the second needs many prices and hedges and has none.
 
+Section 6.1 prices Kalshi thresholds from listed options and asks what the volatility input contributes. Section 6.2 applies the value-and-hedge solver of Section 3.2.2 to Polymarket’s weekly ranking: it states the contract as a BSDE, sets out the model and the solver, tests them on simulated weeks (Experiment 3) and on realised weeks (Experiment 4), and ends with response time.
+
 ### 6.1 Kalshi thresholds are one-asset digitals
 
 A Kalshi threshold has a closed-form benchmark, so the question here is not whether a solver is needed. It is how much the volatility input matters for matching the market’s midpoint. A Kalshi threshold contract pays $1 if its reference index ends above a level $K$. When the index, the time and the settlement rule match a listed option’s, its price $p(K)$ is the slope of the call price $C(K)$ in the strike ([Breeden and Litzenberger, 1978](https://doi.org/10.1086/296025)):
@@ -486,7 +492,9 @@ Options on single assets say nothing about how assets move together. A hypotheti
 
 ### 6.2 Weekly coin rankings: a Deep BSDE quoting and hedging engine
 
-The ranking contract is the opposite case. A market maker must update eight prices and their hedges every time the coins move, so both the speed of a quote and the quality of the hedge matter. The contract is described in Section 2.3. A market maker quoting it needs eight prices that sum to one at every hour, and how much of each coin to hold against each contract. The contract is a digital option on the argmax of eight correlated returns. It has no closed form. Its payoff is an indicator, so the pathwise Monte Carlo delta is zero on every path, and Monte Carlo must fall back on likelihood-ratio or finite-difference deltas ([Glasserman, 2003](https://doi.org/10.1007/978-0-387-21617-1)). Every new hour needs a fresh simulation.
+This is the contract that the method of Section 3 is meant for, and it is where the BSDE returns. Under a model with no drift, the price $p_j$ of the contract on coin $j$ is the probability that coin $j$ wins, and a probability that is updated as information arrives is a martingale. Each price therefore satisfies equation (2): the payoff, which is $1 if coin $j$ wins and nothing otherwise, equals today’s price plus the gains from holding the right amounts of the eight coins. The unknowns are again a price and a hedge, now eight prices and an 8 × 8 matrix of hedge ratios, and they are needed at every hour of the week and at every state the coins may reach. That is the task of the value-and-hedge solver of Section 3.2.2, with the eight prices in the place of $\hat{V}$ and the hedge matrix in the place of $\hat{\Delta}$.
+
+The ranking contract is the opposite case to the Kalshi threshold. A market maker must update eight prices and their hedges every time the coins move, so both the speed of a quote and the quality of the hedge matter. The contract is described in Section 2.3. A market maker quoting it needs eight prices that sum to one at every hour, and how much of each coin to hold against each contract. The contract is a digital option on the argmax of eight correlated returns. It has no closed form. Its payoff is an indicator, so the pathwise Monte Carlo delta is zero on every path, and Monte Carlo must fall back on likelihood-ratio or finite-difference deltas ([Glasserman, 2003](https://doi.org/10.1007/978-0-387-21617-1)). Every new hour needs a fresh simulation.
 
 *Model.* The state is each coin’s log return since the week opened. Coins follow correlated geometric Brownian motion with zero drift in price, so each contract’s price is a probability and a martingale. Each week is calibrated on the 26-day window of Section 2.3: historical volatilities, which range from 33% to 133% a year, and the sample correlation shrunk 25% towards the identity. Under this model a conditional Monte Carlo estimator integrates the winner’s own Gaussian shock analytically. With 20,000 draws per node it is our reference.
 
