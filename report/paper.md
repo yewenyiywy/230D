@@ -275,19 +275,41 @@ Direct simulation beats both for a price. On one CPU the 100-asset digital took 
 
 ### 3.5 Why the delta can be wrong when the price is right
 
-The controls are functions we can plot, so we asked three questions of them. Figure 3 shows the answers for one seed.
+Section 3.2 found a delta 20% off beside a price that was right. This subsection looks inside the trained networks to see where the error comes from. It asks three questions. For each we give the method, the mathematics behind it and what the result means. All plots use one seed and are in Figure 3.
 
-Figure 3. Both networks learn the shape of delta. After short training the delta is too high when volatility is low and too low when it is high.
+Figure 3. Both networks learn the shape of delta (top left and middle). After short training the delta through time misses the wave in volatility (bottom).
 
 ![Learned delta against spot, KAN edge functions, and delta through time](figures/kan_interpret.png)
 
-Note. Top: one-asset delta against the spot price at two dates, with the exact Black–Scholes delta, and the KAN’s first-layer curves of the price. Bottom: at-the-money delta through time for a ten-asset call with the 100-asset case’s volatility path, after 400 and 8,000 steps. One seed. Source: `empirical_results/kan_interpret.json`.
+Note. Top left and middle: one-asset delta against the spot price at $t = 0.5$ (solid) and $t = 0.9$ (dashed), with the exact Black–Scholes delta in black. Top right: the KAN’s ten first-layer curves of the price, for the digital. Bottom left and middle: at-the-money delta through time for a ten-asset call under time-varying volatility, after 400 steps (dotted) and 8,000 steps (solid), with the reference in black. Bottom right: the volatility path. Source: `empirical_results/kan_interpret.json`.
 
-*Does the learned delta have the right shape?* In one dimension, yes for the call. The digital’s delta is a bump at the strike that narrows towards expiry. At t = 0.9 the exact peak is 0.063. The KAN reaches 0.056 and the MLP 0.044. Over spot prices from 85 to 120 the KAN’s error is about a third of the MLP’s. Far from the strike, where few training paths go, the KAN is the rougher of the two.
+#### 3.5.1 Does the learned delta have the right shape?
 
-*Where in time does the error sit?* We gave a ten-asset call the volatility path of the 100-asset case. After 400 steps the learned delta is too high where volatility is low and too low where it is high, for both networks. Equation (9) shows why this can happen: the delta is the control divided by $\sigma_k$, so a control that is right on average but has not yet learned how volatility moves through the year gives a delta that is wrong at each date. The price escapes because it depends on the total variance over the year and not on when the variance arrives. Table 3 points the same way: ten assets with constant volatility have call deltas within 1%. The cause is the volatility path, not the number of assets.
+*Method.* We train each network on the one-asset call and the one-asset digital for 2,000 steps. The solver was trained only on paths, so it has never been asked for a delta at a chosen price. We now ask it: at two dates, $t = 0.5$ and $t = 0.9$, we feed the network 71 spot prices from 70 to 140 and convert its control into a delta. We plot the result against the Black–Scholes delta and measure the root mean square gap over prices from 85 to 120, where most paths travel.
 
-*What does a KAN connection show?* Each $\phi_{qp}$ in equation (15) is a curve of one variable and can be drawn. The first-layer curves of the price are smooth and close to straight lines, so the curvature of delta is built in the second layer. The plots show where the network spends its capacity. They do not give a formula for the hedge.
+*Mathematics.* With one asset there is no common shock, so (9) gives the delta at price $s$ directly from the control: $\hat{\Delta}(t_k, s) = e^{r t_k}\hat{Z}_k / (s\,\sigma)$, with the network evaluated at $x = \ln(s/S_0)$. The exact curves are known. With $\tau = T - t$ the time left, the call’s delta is $\Phi(d_1)$, an S-shaped curve from 0 to 1. The digital’s delta is $e^{-r\tau}\Phi'(d_2)/(s\,\sigma\sqrt{\tau})$, a bump centred near the strike whose height grows like $1/\sqrt{\tau}$. The bump gets taller and narrower as expiry approaches, which makes it the harder shape to learn.
+
+*What it shows.* Both networks reproduce the S-curve of the call and the bump of the digital, so the hedge they learned has the right shape and is not an artefact that happens to price well. They differ in how sharp a shape they can follow. At $t = 0.9$ the exact bump peaks at 0.063; the KAN reaches 0.056 and the MLP 0.044. Over prices from 85 to 120 the KAN’s gap for the digital is about a third of the MLP’s at both dates. For the call the two are close at $t = 0.5$ and the KAN’s gap is about half the MLP’s at $t = 0.9$. Below 80 and above 130, where few training paths go, the KAN’s curve wobbles more than the MLP’s.
+
+#### 3.5.2 Where in time does the error sit?
+
+*Method.* The 20% error appeared only in the 100-asset case, which differs from the others in two ways: more assets and a volatility that changes through the year. To separate the two we take ten assets and give them the 100-asset volatility path, $\sigma(t) = 0.20 + 0.05\sin(2\pi t)$. We train each network for 400 steps and for 8,000 steps. At 25 dates through the year we put every asset at 100, read the delta from the common-shock control with (10), and compare it with a conditional Monte Carlo reference computed at the same date.
+
+*Mathematics.* Two facts explain what we see. First, by (4) the true control is proportional to volatility, $Z_t^0 = e^{-rt}\sigma(t)\sqrt{\rho}\sum_i S_t^i\Delta_t^i$. Volatility rises to 0.25 at $t = 0.25$ and falls to 0.15 at $t = 0.75$, so the true control is a wave in time, while the delta itself changes slowly. Second, a wrong control does not bias the price. Every step gain $G_k$ has mean zero whatever the control is, because it multiplies a fresh shock. Write $G_k^{*}$ for the gain under the true control. Up to the error from using discrete time steps, the loss (8) then splits into two separate parts:
+
+$$ L = \left(\hat{V}_0 - V_0\right)^2 + \mathbb{E}\left[\left(\sum_{k=0}^{N-1}\left(G_k - G_k^{*}\right)\right)^2\right] $$
+
+The first part is minimised at the true price for any control. The second part measures the control alone. A network can therefore drive the first part to zero long before the second.
+
+*What it shows.* After 400 steps both networks have the right average level of the control and its downward trend, but as a nearly straight line in time. They have not yet learned the wave. Dividing a straight line by a wave, as (10) does, gives a delta that is wrong date by date: 23% too high at $t = 0$, 9% too low at the volatility peak near $t = 0.25$, about right at $t = 0.5$, and 19% too high at the trough near $t = 0.75$ for the MLP, with almost the same numbers for the KAN. Table 3 measures the delta at $t = 0$, which is where the gap is largest. After 8,000 steps both networks follow the wave more closely, and the mean gap over the 25 dates falls from 10% to 7% for the MLP and from 9% to 4% for the KAN. The cause of the error is the volatility path, not the number of assets: ten assets reproduce it, and ten assets with constant volatility have call deltas within 1% (Table 3).
+
+#### 3.5.3 What does a KAN connection show?
+
+*Method.* A KAN can be opened in a way an MLP cannot. We take the KAN trained on the one-asset digital and plot the ten first-layer curves that take the price as input, over prices from 60 to 165. Each curve is shifted to pass through zero at the strike so that the shapes can be compared.
+
+*Mathematics.* By (15) each connection carries its own function of one variable, $\phi_{qp}(u) = w_{qp}\,\mathrm{silu}(u) + \sum_m c_{qpm}\,\psi_m(u)$, so it can be drawn exactly as the network uses it. The first layer has three inputs (the log return, its average and the time) and ten outputs, which makes thirty curves, and we plot the ten for the log return. In an MLP the same layer is a weighted sum followed by one fixed curve, and no single weight has a shape to plot.
+
+*What it shows.* The ten curves are smooth and close to straight lines. Three of them span a range of 1.0 to 2.3 across the plot and the other seven less than 0.35, so three connections carry most of the dependence on price. Straight first-layer curves mean that this layer mostly rescales the price, and that the bump of the digital’s delta is built in the second layer. The plot shows where the network spends its capacity. It does not give a formula for the hedge, and it describes one seed.
 
 > **What Section 3 shows.** For one price today, Monte Carlo is the better tool. Both networks price within 0.4% of the reference, but Monte Carlo is one to two orders of magnitude faster. The two networks differ in the hedge and not in the price: under time-varying volatility the delta is about 20% off, only the KAN corrects it with more training, and the KAN leaves less hedging error at two to three times the training time.
 
