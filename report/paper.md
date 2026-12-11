@@ -450,33 +450,39 @@ Neither solver’s hedge is distinguishable from nested Monte Carlo with 10,000 
 
 The last step is to put the same question to contracts that trade. A prediction-market contract pays $1 if an event happens, and when the event is a price crossing a level the contract is a digital option. We take two such contracts. They differ in the way Sections 4 and 5 differ: the first needs one price and has a closed form, and the second needs many prices and hedges and has none.
 
-Section 6.1 prices Kalshi thresholds from listed options and asks what the volatility input contributes. Section 6.2 applies the value-and-hedge solver of Section 3.2.2 to Polymarket’s weekly ranking: it states the contract as a BSDE, sets out the model and the solver, tests them on simulated weeks (Experiment 3) and on realised weeks (Experiment 4), and ends with response time.
+Sections 6.1 and 6.2 follow the same four steps. Each first writes the contract as a payoff, then says how it is priced, then reports the main result, and last takes up the further questions that the contract raises. Section 6.1 does this for Kalshi thresholds and Section 6.2 for Polymarket’s weekly ranking.
 
-### 6.1 Kalshi thresholds are one-asset digitals
+### 6.1 Kalshi thresholds: a one-asset digital
 
-A Kalshi threshold has a closed-form benchmark, so the question here is not whether a solver is needed. It is how much the volatility input matters for matching the market’s midpoint. A Kalshi threshold contract pays $1 if its reference index ends above a level $K$. When the index, the time and the settlement rule match a listed option’s, its price $p(K)$ is the slope of the call price $C(K)$ in the strike ([Breeden and Litzenberger, 1978](https://doi.org/10.1086/296025)):
+A Kalshi threshold has a closed-form benchmark, so the question here is not whether a solver is needed. It is how much the volatility input matters for matching the market’s midpoint.
 
-$$ p(K) = -\dfrac{\partial C}{\partial K} \tag{19} $$
+#### 6.1.1 The contract
 
-We price it three ways. The first is Black–76 with one flat volatility σ, where *F* is the forward:
+A threshold contract pays $1 if its reference index $S_T$ ends above a level $K$ at time $T$. With $\mathbb{Q}$ the pricing measure, its payoff and its price are
 
-$$ p_{\mathrm{flat}}(K) = e^{-rT}\,\Phi(d_2), \qquad d_2 = \dfrac{\ln(F/K) - \sigma^2 T/2}{\sigma\sqrt{T}} \tag{20} $$
+$$ g = \mathbf{1}\{S_T > K\}, \qquad p(K) = e^{-rT}\,\mathbb{Q}\left(S_T > K\right) \tag{19} $$
 
-The second is a one-asset Deep BSDE network trained on the normalised flat-volatility digital, which is within 0.43¢ of (20). The third uses the smile. If implied volatility σ(K) changes with the strike, differentiating the call price as in (19) adds a term:
+When the index, the time and the settlement rule match a listed option’s, this price is the slope of the call price $C(K)$ in the strike ([Breeden and Litzenberger, 1978](https://doi.org/10.1086/296025)):
 
-$$ p_{\mathrm{smile}}(K) = e^{-rT}\,\Phi(d_2) - \mathrm{Vega}(K)\,\dfrac{\partial\sigma}{\partial K} \tag{21} $$
+$$ p(K) = -\dfrac{\partial C}{\partial K} \tag{20} $$
 
-The smile is an SVI curve ([Gatheral and Jacquier, 2014](https://arxiv.org/abs/1204.0646)) fitted to listed options of the same expiry, in total variance *w* = σ²T against log-moneyness *k* = ln(K/F):
+A range contract, which pays if the index ends between two levels, is the difference of two thresholds. The contracts, the option quotes and the holdout dates are described in Section 2.2.
 
-$$ w(k) = a + b\left(\rho_s\,(k-m) + \sqrt{(k-m)^2 + s^2}\right) \tag{22} $$
+#### 6.1.2 Three ways to price it
 
-Call spreads bound the digital without a model. A spread between two listed strikes, divided by their distance, pays at most the digital if both strikes are at or above *K*, and at least the digital if both are at or below it. With the spread sold at the bid for the lower bound and bought at the ask for the upper bound:
+The first is Black–76 with one flat volatility $\sigma$, where $F$ is the forward:
 
-$$ \dfrac{C^{\mathrm{bid}}(K_a) - C^{\mathrm{ask}}(K_b)}{K_b - K_a} \;\leq\; p(K) \;\leq\; \dfrac{C^{\mathrm{ask}}(K_c) - C^{\mathrm{bid}}(K_d)}{K_d - K_c}, \qquad K_c < K_d \leq K \leq K_a < K_b \tag{23} $$
+$$ p_{\mathrm{flat}}(K) = e^{-rT}\,\Phi(d_2), \qquad d_2 = \dfrac{\ln(F/K) - \sigma^2 T/2}{\sigma\sqrt{T}} \tag{21} $$
 
-A Kalshi quote outside this band would be an arbitrage against listed options.
+The second is a one-asset Deep BSDE network trained on the normalised flat-volatility digital, which is within 0.43¢ of (21). The third uses the smile. If implied volatility $\sigma(K)$ changes with the strike, differentiating the call price as in (20) adds a term:
 
-The contracts, the option quotes and the holdout dates are described in Section 2.2.
+$$ p_{\mathrm{smile}}(K) = e^{-rT}\,\Phi(d_2) - \mathrm{Vega}(K)\,\dfrac{\partial\sigma}{\partial K} \tag{22} $$
+
+The smile is an SVI curve ([Gatheral and Jacquier, 2014](https://arxiv.org/abs/1204.0646)) fitted to listed options of the same expiry, in total variance $w = \sigma^2 T$ against log-moneyness $k = \ln(K/F)$:
+
+$$ w(k) = a + b\left(\rho_s\,(k-m) + \sqrt{(k-m)^2 + s^2}\right) \tag{23} $$
+
+#### 6.1.3 Result: the smile matters and the network does not
 
 | Contract group | Quotes / dates | Black–76 | Deep BSDE | SVI smile |
 | --- | --- | --- | --- | --- |
@@ -486,23 +492,47 @@ The contracts, the option quotes and the holdout dates are described in Section 
 
 Table 8. The smile matters and the network does not. Holdout mean absolute error against Kalshi midpoints, in cents per $1.
 
-The network reproduces Black–76, as it should, so the gain on S&P 500 thresholds comes from the second term of (21). A one-asset digital under a known volatility has a closed form, and a solver adds nothing to it. Fit to quotes is also not forecast accuracy: on S&P 500 thresholds the Brier scores are 0.354 for the smile price, 0.323 for Black–76 and 0.352 for Kalshi’s own midpoints, over six dates. All 224 S&P 500 outcomes reconcile with the official close. The median width of the band (23) is 9¢ on the S&P 500 and 100¢ on Bitcoin, where listed strikes are too far apart, and every two-sided Kalshi quote overlaps its band, so we find no model-free arbitrage. The settlement rule is a real difference: valuing the Bitcoin contracts on Deribit’s reference would flip five of the 154 payouts.
+The network reproduces Black–76, as it should, so the gain on S&P 500 thresholds comes from the second term of (22). A one-asset digital under a known volatility has a closed form, and a solver adds nothing to it. The smile makes little difference on Bitcoin thresholds and is worse on S&P 500 ranges.
 
-Options on single assets say nothing about how assets move together. A hypothetical $1 digital on the average BTC and ETH return above +0.20% is worth 8.26¢ at correlation −0.5 and 23.41¢ at +0.9, with the option-implied marginals fixed. Multi-asset contracts need a joint model, and that is where a high-dimensional solver belongs.
+#### 6.1.4 Further questions
 
-### 6.2 Weekly coin rankings: a Deep BSDE quoting and hedging engine
+*Is there a model-free arbitrage?* Call spreads bound the digital without a model. A spread between two listed strikes, divided by their distance, pays at most the digital if both strikes are at or above $K$, and at least the digital if both are at or below it. With the spread sold at the bid for the lower bound and bought at the ask for the upper bound:
 
-This is the contract that the method of Section 3 is meant for, and it is where the BSDE returns. Under a model with no drift, the price $p_j$ of the contract on coin $j$ is the probability that coin $j$ wins, and a probability that is updated as information arrives is a martingale. Each price therefore satisfies equation (2): the payoff, which is $1 if coin $j$ wins and nothing otherwise, equals today’s price plus the gains from holding the right amounts of the eight coins. The unknowns are again a price and a hedge, now eight prices and an 8 × 8 matrix of hedge ratios, and they are needed at every hour of the week and at every state the coins may reach. That is the task of the value-and-hedge solver of Section 3.2.2, with the eight prices in the place of $\hat{V}$ and the hedge matrix in the place of $\hat{\Delta}$.
+$$ \dfrac{C^{\mathrm{bid}}(K_a) - C^{\mathrm{ask}}(K_b)}{K_b - K_a} \;\leq\; p(K) \;\leq\; \dfrac{C^{\mathrm{ask}}(K_c) - C^{\mathrm{bid}}(K_d)}{K_d - K_c}, \qquad K_c < K_d \leq K \leq K_a < K_b \tag{24} $$
 
-The ranking contract is the opposite case to the Kalshi threshold. A market maker must update eight prices and their hedges every time the coins move, so both the speed of a quote and the quality of the hedge matter. The contract is described in Section 2.3. A market maker quoting it needs eight prices that sum to one at every hour, and how much of each coin to hold against each contract. The contract is a digital option on the argmax of eight correlated returns. It has no closed form. Its payoff is an indicator, so the pathwise Monte Carlo delta is zero on every path, and Monte Carlo must fall back on likelihood-ratio or finite-difference deltas ([Glasserman, 2003](https://doi.org/10.1007/978-0-387-21617-1)). Every new hour needs a fresh simulation.
+A Kalshi quote outside this band would be an arbitrage against listed options. The median width of the band is 9¢ on the S&P 500 and 100¢ on Bitcoin, where listed strikes are too far apart to say much. Every two-sided Kalshi quote overlaps its band, so we find none.
 
-*Model.* The state is each coin’s log return since the week opened. Coins follow correlated geometric Brownian motion with zero drift in price, so each contract’s price is a probability and a martingale. Each week is calibrated on the 26-day window of Section 2.3: historical volatilities, which range from 33% to 133% a year, and the sample correlation shrunk 25% towards the identity. Under this model a conditional Monte Carlo estimator integrates the winner’s own Gaussian shock analytically. With 20,000 draws per node it is our reference.
+*Does the settlement rule matter?* Yes. All 224 S&P 500 outcomes reconcile with the official close. For Bitcoin the two markets settle on different averages, and valuing the Kalshi contracts on Deribit’s reference would flip five of the 154 payouts.
 
-*Solver.* We reuse the value-and-hedge solver of Section 3.2.2, with $\hat{V}$ and $\hat{\Delta}$ replaced by the eight prices and their hedge matrix, with hourly rebalancing, 168 dates a week. The value network outputs eight logits $\ell_j$ and the prices $p_j$ are their softmax, so they are positive and sum to one by construction. The hedge network outputs an 8 × 8 matrix of dollar deltas $D_{ji}$, the notional of coin *i* to hold per $1 of contract *j*:
+*Is a good fit a good forecast?* No. On S&P 500 thresholds the Brier scores are 0.354 for the smile price, 0.323 for Black–76 and 0.352 for Kalshi’s own midpoints, over six dates. The price that matches the quotes best does not predict the outcome best.
 
-$$ p_j(t, x) = \dfrac{e^{\ell_j(t, x)}}{\sum_k e^{\ell_k(t, x)}}, \qquad dp_j = \sum_{i=1}^{8} D_{ji}\,\dfrac{dS^i}{S^i}, \qquad \sum_{i} D_{ji} = 0 = \sum_{j} D_{ji} \tag{24} $$
+*What can options on single assets not tell us?* How assets move together. A hypothetical $1 digital on the average BTC and ETH return above +0.20% is worth 8.26¢ at correlation −0.5 and 23.41¢ at +0.9, with the option-implied marginals fixed. A contract on several assets needs a joint model, and that is the subject of Section 6.2.
 
-The two identities follow from the contract. A move shared by all coins does not change the ranking, and the prices always sum to one. We impose them by double-centring the network’s output. We also scale it by the natural size of a digital’s delta, $(\sigma_{\mathrm{gap}}\sqrt{T-t})^{-1}$, where $\sigma_{\mathrm{gap}}$ is a typical volatility of the gap between two coins. As in (13), the inputs use the payoff’s form but no pricing formula: the time, each coin’s return relative to the cross-sectional mean, and each coin’s gap to its best competitor, $x^i$ minus the largest other $x^k$, divided by $\sigma_{\mathrm{gap}}\sqrt{T-t}$. Each fit uses 3,000 Adam steps with batches of 256 simulated weeks. A variant takes the hedge as the gradient of the price network, D = ∂p/∂x, which satisfies (24) automatically.
+### 6.2 Polymarket rankings: an eight-asset digital
+
+The ranking contract is the opposite case to the Kalshi threshold. It has no closed form, and a market maker must update eight prices and their hedges every time the coins move, so both the speed of a quote and the quality of the hedge matter.
+
+#### 6.2.1 The contract
+
+The contract on coin $j$ pays $1 if coin $j$ has the highest return over the week (Section 2.3). Write $x_t^i$ for the log return of coin $i$ since the week opened and $T$ for the end of the week. The payoff of contract $j$ and its price at time $t$ in state $x$ are
+
+$$ g_j = \mathbf{1}\{x_T^j = \max_i x_T^i\}, \qquad p_j(t, x) = \mathbb{Q}\left(x_T^j = \max_i x_T^i \;|\; x_t = x\right), \qquad \sum_{j=1}^{8} p_j(t, x) = 1 \tag{25} $$
+
+The contract is a digital option on the largest of eight correlated returns, and it has no closed form. It is the contract that the method of Section 3 is meant for. Each price $p_j$ is a probability that is updated as information arrives, and such a probability is a martingale. Each price therefore satisfies equation (2): the payoff equals today’s price plus the gains from holding the right amounts of the eight coins. The unknowns are again a price and a hedge, now eight prices and an 8 × 8 matrix of hedge ratios, and they are needed at every hour of the week and in every state the coins may reach.
+
+#### 6.2.2 How we price and hedge it
+
+*Model.* The state is each coin’s log return since the week opened. Coins follow correlated geometric Brownian motion with zero drift in price, so that each contract’s price is a probability and a martingale. Each week is calibrated on the 26-day window of Section 2.3: historical volatilities, which range from 33% to 133% a year, and the sample correlation shrunk 25% towards the identity.
+
+*Solver.* We use the value-and-hedge solver of Section 3.2.2 and not the terminal-loss solver of Section 3.2.1. The terminal-loss solver returns a price for the opening state only, and a market maker needs prices at every hour and in every state. The eight prices take the place of $\hat{V}$ and the hedge matrix the place of $\hat{\Delta}$, with hourly rebalancing, 168 dates a week. The value network outputs eight logits $\ell_j$ and the prices $p_j$ are their softmax, so they are positive and sum to one by construction. The hedge network outputs an 8 × 8 matrix of dollar deltas $D_{ji}$, the notional of coin $i$ to hold per $1 of contract $j$:
+
+$$ p_j(t, x) = \dfrac{e^{\ell_j(t, x)}}{\sum_k e^{\ell_k(t, x)}}, \qquad dp_j = \sum_{i=1}^{8} D_{ji}\,\dfrac{dS^i}{S^i}, \qquad \sum_{i} D_{ji} = 0 = \sum_{j} D_{ji} \tag{26} $$
+
+The two identities follow from the contract. A move shared by all coins does not change the ranking, and the prices always sum to one. We impose them by double-centring the network’s output. We also scale it by the natural size of a digital’s delta, $(\sigma_{\mathrm{gap}}\sqrt{T-t})^{-1}$, where $\sigma_{\mathrm{gap}}$ is a typical volatility of the gap between two coins. As in (13), the inputs use the payoff’s form but no pricing formula: the time, each coin’s return relative to the cross-sectional mean, and each coin’s gap to its best competitor, $x^i$ minus the largest other $x^k$, divided by $\sigma_{\mathrm{gap}}\sqrt{T-t}$. Each fit uses 3,000 Adam steps with batches of 256 simulated weeks. A variant takes the hedge as the gradient of the price network, D = ∂p/∂x, which satisfies (26) automatically.
+
+*Reference and competitors.* Monte Carlo plays two parts here. As the reference it is run with enough draws to be taken as the truth: a conditional Monte Carlo estimator integrates the winner’s own Gaussian shock analytically, with 20,000 draws per node. As a competitor it is run with the 1,000 or 10,000 draws that a live quote could afford. Because the payoff is an indicator, the pathwise delta is zero on every path, so the competitor uses likelihood-ratio deltas ([Glasserman, 2003](https://doi.org/10.1007/978-0-387-21617-1)). In either part, every new hour needs a fresh simulation.
+
+#### 6.2.3 Results on simulated and realised weeks
 
 *Experiment 3: a simulated week.* On the 500 simulated weeks of Section 2.3 we evaluate every method at all 84,000 hourly nodes against the reference. The hedge column sells each contract and holds the method’s deltas hourly; it reports the standard deviation of the P&L per $1 contract, averaged over the eight contracts.
 
@@ -552,6 +582,8 @@ Note. Week of November 23, 2026, along the realised Binance path. DOGE led for m
 Figure 9. Every hedge removes most of the risk; the MLP comes close to the reference and the KAN trails.
 
 Note. Left: standard deviation across 500 simulated weeks, averaged over the eight contracts (Table 9). Right: root mean square across 64 realised contracts (Table 10).
+
+#### 6.2.4 Further question: how fast is a quote?
 
 The solver turns an eight-asset digital into a quoting and hedging engine, and its two costs fall at different times. Training, 433 seconds for the MLP here, uses only data from before the week opens, so it is finished before the first quote. What matters during the week is the response time: how long a hedge request takes once the coins move.
 
