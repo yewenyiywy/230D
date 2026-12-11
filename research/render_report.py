@@ -205,6 +205,15 @@ def report(source, target):
         spaceAfter=7,
         keepWithNext=True,
     )
+    subsub = style(
+        "subsub",
+        fontSize=10.6,
+        leading=13.6,
+        fontName="Serif-Bold",
+        spaceBefore=8,
+        spaceAfter=4,
+        keepWithNext=True,
+    )
     sub = style(
         "sub",
         fontSize=12,
@@ -298,6 +307,8 @@ def report(source, target):
         elif block.startswith("## "):
             in_references = block == "## References"
             story.append(Paragraph(inline(block[3:]), section))
+        elif block.startswith("#### "):
+            story.append(Paragraph(inline(block[5:]), subsub))
         elif block.startswith("### "):
             story.append(Paragraph(inline(block[4:]), sub))
         elif block.startswith("> "):

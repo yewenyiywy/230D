@@ -26,13 +26,13 @@ The number of assets in each setting is chosen as follows. Section 3 uses 1, 10 
 
 ## 2. Method
 
-Section 2 has three parts, shown in Figure 1. Section 2.1 states the problem: one equation whose unknowns are the price and the hedge. Sections 2.2 to 2.4 solve it. Sections 2.2 and 2.3 are two solvers for the same equation, the first for a price today and the second for the price at every future state, and Section 2.4 describes the neural network that sits inside either of them, an MLP or a KAN. Sections 2.5 and 2.6 say how the answers are judged: the traditional methods and reference values we compare with, and the measures we report. Two solvers and two networks give four combinations, and all four are run.
+Section 2 has three parts, shown in Figure 1. Section 2.1 states the problem: one equation whose unknowns are the price and the hedge. Section 2.2 solves it. Sections 2.2.1 and 2.2.2 are two solvers for the same equation, the first for a price today and the second for the price at every future state, and Section 2.2.3 describes the neural network that sits inside either of them, an MLP or a KAN. Section 2.3 says how the answers are judged: the traditional methods and reference values we compare with (Section 2.3.1), and the measures we report (Section 2.3.2). Two solvers and two networks give four combinations, and all four are run.
 
 Figure 1. The map of Section 2: one equation, two solvers that share a choice of network, and the yardsticks for judging them.
 
 ![Map of Section 2](figures/method_map.png)
 
-Note. Arrows from Section 2.1 mean that both solvers solve its equation. Arrows from Section 2.4 mean that either network can be placed in either solver.
+Note. Arrows from Section 2.1 mean that both solvers solve its equation. Arrows from Section 2.2.3 mean that either network can be placed in either solver.
 
 ### 2.1 What a BSDE is, and why price with one
 
@@ -60,15 +60,15 @@ Equation (2) is a hedging statement. Start with $V_0$, hold $\Delta^i$ shares of
 
 For the linear problems in this paper Monte Carlo also escapes the curse of dimensionality, because it too works along paths. The grid argument therefore does not settle the comparison with Monte Carlo. Sections 3 to 5 do.
 
-*Notation.* The same symbols are used throughout. $V$ is the true price and $V_0$ its value today, $\Delta$ the true delta, and $Z$ the control defined in Section 2.2. A hat marks what a network has learned: $\hat{V}_0$, $\hat{V}$, $\hat{\Delta}$ and $\hat{Z}$. The networks take as input the log returns $x^i = \ln(S^i / S_0^i)$, with $\bar{x}$ their average over assets. Time is cut into $N$ steps of length $\Delta t = T/N$ at dates $t_k$, and $\xi$ are standard normal draws.
+*Notation.* The same symbols are used throughout. $V$ is the true price and $V_0$ its value today, $\Delta$ the true delta, and $Z$ the control defined in Section 2.2.1. A hat marks what a network has learned: $\hat{V}_0$, $\hat{V}$, $\hat{\Delta}$ and $\hat{Z}$. The networks take as input the log returns $x^i = \ln(S^i / S_0^i)$, with $\bar{x}$ their average over assets. Time is cut into $N$ steps of length $\Delta t = T/N$ at dates $t_k$, and $\xi$ are standard normal draws.
 
-### 2.2 The terminal-loss solver
+### 2.2 Solving the equation
 
-This subsection gives the first of two numerical methods for equation (2), and Section 2.3 gives the second. Both make the same three substitutions: the unknowns become trainable objects, the integral becomes a sum of hedge gains $G_k$ over the time steps, and the requirement that the equation hold on every path becomes a squared error averaged over simulated paths. Table 1 sets them side by side.
+This section gives two numerical methods for equation (2) and the networks they use. Both methods make the same three substitutions: the unknowns become trainable objects, the integral becomes a sum of hedge gains $G_k$ over the time steps, and the requirement that the equation hold on every path becomes a squared error averaged over simulated paths. Table 1 sets them side by side.
 
 Table 1. How each solver turns equation (2) into something that can be trained.
 
-| In equation (2) | Terminal-loss solver (Section 2.2) | Value-and-hedge solver (Section 2.3) |
+| In equation (2) | Terminal-loss solver (Section 2.2.1) | Value-and-hedge solver (Section 2.2.2) |
 | --- | --- | --- |
 | The price today, $V_0$ | A trainable number $\hat{V}_0$ | The value network at the start, $\hat{V}(t_0, x_0)$ |
 | The price at later states, $V(t, S)$ | Not learned | The value network $\hat{V}(t, x)$ |
@@ -76,7 +76,9 @@ Table 1. How each solver turns equation (2) into something that can be trained.
 | The integral of hedge gains | The sum of $G_k$ in (7) | The sum of $G_k$ in (11) |
 | Holds on every path | Loss (8) | Loss (12) |
 
-The terminal-loss solver is the original method of Han, Jentzen and E, and the one behind Zhou’s benchmark, which is why Section 3 uses it. It learns today’s price and the hedge and nothing else. That is enough when one price is wanted, and it needs only one network.
+#### 2.2.1 The terminal-loss solver
+
+This is the first method. The terminal-loss solver is the original method of Han, Jentzen and E, and the one behind Zhou’s benchmark, which is why Section 3 uses it. It learns today’s price and the hedge and nothing else. That is enough when one price is wanted, and it needs only one network.
 
 *The equation in the benchmark market.* The market of Section 3 has one volatility $\sigma(t)$ and one correlation $\rho$ for all assets. Each asset is then hit by a shock common to all and a shock of its own, $B^i = \sqrt{\rho}\,W^0 + \sqrt{1-\rho}\,W^i$ with independent Brownian motions $W^0, \ldots, W^d$. Substituting this and (1) into (2) gives the same equation with one term per shock:
 
@@ -136,9 +138,9 @@ $$ \sum_{i=1}^{d} \hat{\Delta}_k^i = \dfrac{e^{r t_k}}{S\,\sigma_k\sqrt{\rho}}\;
 
 Two details matter in practice. Call payoffs are divided by 10 during training so that calls and digitals have losses of similar size; the formulas here are written without that scaling. And $\hat{V}_0$ starts at a Monte Carlo average of one batch, so the first steps are spent on the hedge and not on finding the level of the price.
 
-### 2.3 The value-and-hedge solver
+#### 2.2.2 The value-and-hedge solver
 
-This subsection gives the second method, which solves the same equation (2) and also learns the price at every state. The terminal-loss solver gives $\hat{V}_0$ for one starting state. It cannot say what the option is worth three months later at other prices, because it never learns $V(t, S)$. Sections 4 and 5 need exactly that, so the second solver learns one more object. It has two networks: $\hat{V}(t, x)$ for the price at every state and $\hat{\Delta}(t, x)$ for the delta, in shares as in (2).
+This is the second method, which solves the same equation (2) and also learns the price at every state. The terminal-loss solver gives $\hat{V}_0$ for one starting state. It cannot say what the option is worth three months later at other prices, because it never learns $V(t, S)$. Sections 4 and 5 need exactly that, so the second solver learns one more object. It has two networks: $\hat{V}(t, x)$ for the price at every state and $\hat{\Delta}(t, x)$ for the delta, in shares as in (2).
 
 The hedge gain over step $k$ is the delta times the realised change in discounted prices:
 
@@ -172,9 +174,9 @@ $$ \hat{\Delta}^i(t, x) = \alpha(t, x)\,\dfrac{\partial \bar{S}}{\partial S^i} +
 
 where $\alpha$ is a learned basket delta and $\eta$ a small learned per-asset correction. Both networks also see the basket’s standardised log-moneyness. Section 5.2 adapts the same idea to the ranking contract.
 
-### 2.4 Two networks: MLP and KAN
+#### 2.2.3 Two networks: MLP and KAN
 
-Both solvers contain a neural network, and this subsection describes the two kinds we compare. Either kind can serve as $\mathcal{N}_\theta$ in (6) and as $\hat{V}$ and $\hat{\Delta}$ in Section 2.3. The MLP mixes its inputs with weight matrices and applies one fixed curve, SiLU, to every unit. With two hidden layers and input vector $u$:
+Both solvers contain a neural network, and this subsection describes the two kinds we compare. Either kind can serve as $\mathcal{N}_\theta$ in (6) and as $\hat{V}$ and $\hat{\Delta}$ in Section 2.2.2. The MLP mixes its inputs with weight matrices and applies one fixed curve, SiLU, to every unit. With two hidden layers and input vector $u$:
 
 $$ \mathcal{N}_{\mathrm{MLP}}(u) = \mathrm{silu}\left(W_2\,\mathrm{silu}\left(W_1 u + b_1\right) + b_2\right), \qquad \mathrm{silu}(u) = \dfrac{u}{1+e^{-u}} \tag{14} $$
 
@@ -184,7 +186,11 @@ $$ y_q = b_q + \sum_{p}\phi_{qp}(u_p), \qquad \phi_{qp}(u) = w_{qp}\,\mathrm{sil
 
 In the MLP what is learned is how to mix the inputs. In the KAN what is learned is the shape of each curve, and a curve can be plotted (Section 3.5). The $\psi_m$ are cubic B-splines on a uniform grid. In Section 3 the networks are matched in size: an MLP with two hidden layers of width 32 (1,251 parameters) and a KAN with two layers of width 10 on five grid intervals (1,213). In Sections 4 and 5 the MLP has three hidden layers of width 64 and the KAN two layers of width 16 on eight intervals. Loss, optimiser, batches and seeds are the same for both networks.
 
-### 2.5 Traditional baselines and references
+### 2.3 Judging the answers
+
+A solver’s output is judged in two steps: against what it is compared, and on which measures.
+
+#### 2.3.1 Traditional baselines and references
 
 This subsection lists what the solvers are compared with: three traditional methods, and the reference values that count as the right answer. *Monte Carlo* samples terminal states exactly with antithetic pairs and estimates the delta pathwise. *Nested Monte Carlo* values a future state by running $K$ fresh inner paths from it. Drawing the terminal state in one exact step is the cheapest nested scheme. The stepped variant simulates every remaining date, as a path-dependent payoff or a model without an exact transition requires. *Moment matching* ([Levy, 1992](https://doi.org/10.1016/0261-5606%2892%2990013-N)) replaces the arithmetic basket by a lognormal with the same first two moments and differentiates the resulting Black formula. For indicator payoffs the pathwise delta is zero, so Section 5.2 uses the *likelihood-ratio* delta and, as the reference, *conditional Monte Carlo*, which integrates one Gaussian shock analytically.
 
@@ -200,7 +206,7 @@ For the 100-asset call this gives 0.7211. Bumping every price and repricing give
 
 All CPU timings in Sections 4 and 5 come from one 10-core laptop. The solvers trained five at a time with two threads each, while each Monte Carlo baseline ran with eight threads, so the timing comparison favours Monte Carlo.
 
-### 2.6 What we measure
+#### 2.3.2 What we measure
 
 This subsection defines the measures on which every method is scored. The value-and-hedge solver outputs deltas directly. For the terminal-loss solver we report (9) for one asset, where there is no common shock, and (10) for baskets.
 
@@ -405,7 +411,7 @@ Each week Polymarket lists eight $1 contracts, one per coin: BTC, ETH, SOL, XRP,
 
 *Model.* The state is each coin’s log return since the week opened. Coins follow correlated geometric Brownian motion with zero drift in price, so each contract’s price is a probability and a martingale. Each week is calibrated only to the 26 days of hourly Binance returns before it opens: historical volatilities, which range from 33% to 133% a year, and the sample correlation shrunk 25% towards the identity. Under this model a conditional Monte Carlo estimator integrates the winner’s own Gaussian shock analytically. With 20,000 draws per node it is our reference.
 
-*Solver.* We reuse the value-and-hedge solver of Section 2.3, with $\hat{V}$ and $\hat{\Delta}$ replaced by the eight prices and their hedge matrix, with hourly rebalancing, 168 dates a week. The value network outputs eight logits $\ell_j$ and the prices $p_j$ are their softmax, so they are positive and sum to one by construction. The hedge network outputs an 8 × 8 matrix of dollar deltas $D_{ji}$, the notional of coin *i* to hold per $1 of contract *j*:
+*Solver.* We reuse the value-and-hedge solver of Section 2.2.2, with $\hat{V}$ and $\hat{\Delta}$ replaced by the eight prices and their hedge matrix, with hourly rebalancing, 168 dates a week. The value network outputs eight logits $\ell_j$ and the prices $p_j$ are their softmax, so they are positive and sum to one by construction. The hedge network outputs an 8 × 8 matrix of dollar deltas $D_{ji}$, the notional of coin *i* to hold per $1 of contract *j*:
 
 $$ p_j(t, x) = \dfrac{e^{\ell_j(t, x)}}{\sum_k e^{\ell_k(t, x)}}, \qquad dp_j = \sum_{i=1}^{8} D_{ji}\,\dfrac{dS^i}{S^i}, \qquad \sum_{i} D_{ji} = 0 = \sum_{j} D_{ji} \tag{24} $$
 

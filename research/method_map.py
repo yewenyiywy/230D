@@ -14,26 +14,26 @@ from matplotlib.patches import FancyBboxPatch
 NAVY, TEAL, PALE, GREY = "#172949", "#066e71", "#eef5f5", "#5b6673"
 
 ENGLISH = {
-    "groups": ["The problem", "Two ways to solve it", "How the answers\nare judged"],
+    "groups": ["2.1  The problem", "2.2  Solving it", "2.3  Judging\nthe answers"],
     "equation": (
-        "2.1  The equation",
+        "The equation",
         "payoff = price today + hedge gains\nunknowns: the price and the hedge",
     ),
     "first": (
-        "2.2  Terminal-loss solver",
+        "2.2.1  Terminal-loss solver",
         "learns the price today and the hedge\nused in Section 3",
     ),
     "second": (
-        "2.3  Value-and-hedge solver",
+        "2.2.2  Value-and-hedge solver",
         "also learns the price at every state\nused in Sections 4 and 5",
     ),
-    "network": ("2.4  The network inside either solver", "an MLP or a KAN"),
+    "network": ("2.2.3  The network inside either solver", "an MLP or a KAN"),
     "baselines": (
-        "2.5  What we compare with",
+        "2.3.1  What we compare with",
         "Monte Carlo, nested Monte Carlo,\nmoment matching; reference values",
     ),
     "measures": (
-        "2.6  How we score",
+        "2.3.2  How we score",
         "price error, delta error,\nhedging error, cost",
     ),
 }
