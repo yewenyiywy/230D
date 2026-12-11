@@ -1,4 +1,4 @@
-"""Draw the map of Section 2: the equation, two solvers, the networks, how answers are judged."""
+"""Draw the map of Section 3: the equation, two solvers, the networks, how answers are judged."""
 
 from __future__ import annotations
 
@@ -14,26 +14,26 @@ from matplotlib.patches import FancyBboxPatch
 NAVY, TEAL, PALE, GREY = "#172949", "#066e71", "#eef5f5", "#5b6673"
 
 ENGLISH = {
-    "groups": ["2.1  The problem", "2.2  Solving it", "2.3  Judging\nthe answers"],
+    "groups": ["3.1  The problem", "3.2  Solving it", "3.3  Judging\nthe answers"],
     "equation": (
         "The equation",
         "payoff = price today + hedge gains\nunknowns: the price and the hedge",
     ),
     "first": (
-        "2.2.1  Terminal-loss solver",
-        "learns the price today and the hedge\nused in Section 3",
+        "3.2.1  Terminal-loss solver",
+        "learns the price today and the hedge\nused in Section 4",
     ),
     "second": (
-        "2.2.2  Value-and-hedge solver",
-        "also learns the price at every state\nused in Sections 4 and 5",
+        "3.2.2  Value-and-hedge solver",
+        "also learns the price at every state\nused in Sections 5 and 6",
     ),
-    "network": ("2.2.3  The network inside either solver", "an MLP or a KAN"),
+    "network": ("3.2.3  The network inside either solver", "an MLP or a KAN"),
     "baselines": (
-        "2.3.1  What we compare with",
+        "3.3.1  What we compare with",
         "Monte Carlo, nested Monte Carlo,\nmoment matching; reference values",
     ),
     "measures": (
-        "2.3.2  How we score",
+        "3.3.2  How we score",
         "price error, delta error,\nhedging error, cost",
     ),
 }
