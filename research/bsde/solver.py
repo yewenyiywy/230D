@@ -148,8 +148,9 @@ class Solver:
             if log_every and (i % log_every == 0 or i == iterations - 1):
                 value = float(loss.detach())
                 self.history.append((i, value))
-                print(f"  [{self.kind} d={self.market.dimension}] it {i} loss {value:.5f}",
-                      flush=True)
+                print(
+                    f"  [{self.kind} d={self.market.dimension}] it {i} loss {value:.5f}", flush=True
+                )
         self.fit_seconds = time.perf_counter() - start
         return self
 

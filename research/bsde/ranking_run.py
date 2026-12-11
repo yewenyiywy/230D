@@ -99,10 +99,19 @@ def scenarios():
     start = time.perf_counter()
     prices, deltas = market.conditional_mc(states, market.maturity - times, REF_DRAWS, seed=1)
     seconds = time.perf_counter() - start
-    write("reference", {
-        "week": SIM_WEEK, "market": market.to_dict(), "paths": SCENARIOS, "nodes": len(times),
-        "draws": REF_DRAWS, "seconds": seconds, "seconds_per_node": seconds / len(times),
-    }, {"paths": paths, "prices": prices, "deltas": deltas})
+    write(
+        "reference",
+        {
+            "week": SIM_WEEK,
+            "market": market.to_dict(),
+            "paths": SCENARIOS,
+            "nodes": len(times),
+            "draws": REF_DRAWS,
+            "seconds": seconds,
+            "seconds_per_node": seconds / len(times),
+        },
+        {"paths": paths, "prices": prices, "deltas": deltas},
+    )
 
 
 def mc(kind, draws):
@@ -113,10 +122,17 @@ def mc(kind, draws):
     start = time.perf_counter()
     prices, deltas = method(states, market.maturity - times, draws, seed=draws + 11)
     seconds = time.perf_counter() - start
-    write(f"mc_{kind}_{draws}", {
-        "method": kind, "draws": draws, "nodes": len(times), "seconds": seconds,
-        "seconds_per_node": seconds / len(times),
-    }, {"prices": prices, "deltas": deltas})
+    write(
+        f"mc_{kind}_{draws}",
+        {
+            "method": kind,
+            "draws": draws,
+            "nodes": len(times),
+            "seconds": seconds,
+            "seconds_per_node": seconds / len(times),
+        },
+        {"prices": prices, "deltas": deltas},
+    )
 
 
 def fit(week, kind, seed, grad):
@@ -127,9 +143,14 @@ def fit(week, kind, seed, grad):
     times, states = hourly_nodes(market, real)
     prices, deltas = solver.evaluate(times, states)
     payload = {
-        "week": week, "method": kind, "grad": grad, "seed": seed,
-        "parameters": solver.parameters, "fit_seconds": solver.fit_seconds,
-        "loss": solver.history, "market": market.to_dict(),
+        "week": week,
+        "method": kind,
+        "grad": grad,
+        "seed": seed,
+        "parameters": solver.parameters,
+        "fit_seconds": solver.fit_seconds,
+        "loss": solver.history,
+        "market": market.to_dict(),
     }
     arrays = {"real_prices": prices, "real_deltas": deltas}
     if week == SIM_WEEK:
@@ -151,15 +172,28 @@ def real(week):
     ref_p, ref_d = market.conditional_mc(states, tau, REF_DRAWS, seed=5)
     lr_p, lr_d = market.likelihood_ratio_mc(states, tau, 10_000, seed=6)
     ev = event(week)
-    winner = [a for a, p in ev["products"].items()
-              if float(p["outcome_prices"][p["outcomes"].index("Yes")]) == 1]
-    write(f"real_{week}", {
-        "week": week, "market": market.to_dict(), "winner": winner,
-        "terminal_leader": market.names[int(path[0, -1].argmax())],
-        "realised_vol": (np.diff(path[0], axis=0).std(0, ddof=1)
-                         * np.sqrt(365 * 24)).tolist(),
-    }, {"path": path[0], "ref_prices": ref_p, "ref_deltas": ref_d,
-        "lr_prices": lr_p, "lr_deltas": lr_d})
+    winner = [
+        a
+        for a, p in ev["products"].items()
+        if float(p["outcome_prices"][p["outcomes"].index("Yes")]) == 1
+    ]
+    write(
+        f"real_{week}",
+        {
+            "week": week,
+            "market": market.to_dict(),
+            "winner": winner,
+            "terminal_leader": market.names[int(path[0, -1].argmax())],
+            "realised_vol": (np.diff(path[0], axis=0).std(0, ddof=1) * np.sqrt(365 * 24)).tolist(),
+        },
+        {
+            "path": path[0],
+            "ref_prices": ref_p,
+            "ref_deltas": ref_d,
+            "lr_prices": lr_p,
+            "lr_deltas": lr_d,
+        },
+    )
 
 
 def latency():
@@ -184,17 +218,23 @@ def latency():
         def call():
             with torch.no_grad():
                 solver.heads(tt, xt)
+
         return call
 
     tau = market.maturity - t
-    write("latency", {
-        "threads": 1, "unit": "milliseconds per state",
-        "mlp": median_ms(network("mlp"), 2000), "kan": median_ms(network("kan"), 500),
-        "lr_1000": median_ms(lambda: market.likelihood_ratio_mc(x, tau, 1000, 1), 200),
-        "lr_10000": median_ms(lambda: market.likelihood_ratio_mc(x, tau, 10_000, 1), 100),
-        "cond_1000": median_ms(lambda: market.conditional_mc(x, tau, 1000, 1), 100),
-        "cond_20000": median_ms(lambda: market.conditional_mc(x, tau, REF_DRAWS, 1), 30),
-    })
+    write(
+        "latency",
+        {
+            "threads": 1,
+            "unit": "milliseconds per state",
+            "mlp": median_ms(network("mlp"), 2000),
+            "kan": median_ms(network("kan"), 500),
+            "lr_1000": median_ms(lambda: market.likelihood_ratio_mc(x, tau, 1000, 1), 200),
+            "lr_10000": median_ms(lambda: market.likelihood_ratio_mc(x, tau, 10_000, 1), 100),
+            "cond_1000": median_ms(lambda: market.conditional_mc(x, tau, 1000, 1), 100),
+            "cond_20000": median_ms(lambda: market.conditional_mc(x, tau, REF_DRAWS, 1), 30),
+        },
+    )
 
 
 def main():

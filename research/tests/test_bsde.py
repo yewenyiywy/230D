@@ -66,4 +66,3 @@ def test_short_training_moves_price_towards_the_exact_value(kind):
     solver.fit(iterations=150, batch=128)
     after = abs(solver.price_today()[0] - exact)
     assert after < before and after < 1.5
-

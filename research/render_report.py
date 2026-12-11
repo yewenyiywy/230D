@@ -37,9 +37,12 @@ GREY = colors.HexColor("#52627b")
 def register_fonts():
     """STIX, a Times-style serif with wide symbol coverage that ships with matplotlib."""
     folder = Path(get_data_path()) / "fonts" / "ttf"
-    for name, file in (("Serif", "STIXGeneral"), ("Serif-Bold", "STIXGeneralBol"),
-                       ("Serif-Italic", "STIXGeneralItalic"),
-                       ("Serif-BoldItalic", "STIXGeneralBolIta")):
+    for name, file in (
+        ("Serif", "STIXGeneral"),
+        ("Serif-Bold", "STIXGeneralBol"),
+        ("Serif-Italic", "STIXGeneralItalic"),
+        ("Serif-BoldItalic", "STIXGeneralBolIta"),
+    ):
         pdfmetrics.registerFont(TTFont(name, str(folder / f"{file}.ttf")))
     pdfmetrics.registerFont(TTFont("DejaVu-Mono", str(folder / "DejaVuSansMono.ttf")))
     pdfmetrics.registerFontFamily(
@@ -57,10 +60,16 @@ SUB = dict(zip("₀₁₂₃₄₅₆₇₈₉ᵢⱼₖₘₙₜ", "0123456789ij
 
 
 def scripts(text):
-    text = re.sub(f"[{''.join(SUPER)}]+",
-                  lambda m: "<super>" + "".join(SUPER[c] for c in m.group()) + "</super>", text)
-    return re.sub(f"[{''.join(SUB)}]+",
-                  lambda m: "<sub>" + "".join(SUB[c] for c in m.group()) + "</sub>", text)
+    text = re.sub(
+        f"[{''.join(SUPER)}]+",
+        lambda m: "<super>" + "".join(SUPER[c] for c in m.group()) + "</super>",
+        text,
+    )
+    return re.sub(
+        f"[{''.join(SUB)}]+",
+        lambda m: "<sub>" + "".join(SUB[c] for c in m.group()) + "</sub>",
+        text,
+    )
 
 
 def style(name, **kwargs):

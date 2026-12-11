@@ -35,14 +35,20 @@ class Basket:
     betas: tuple[float, ...] | None = None  # per-asset factor loadings (heterogeneous case)
 
     @classmethod
-    def heterogeneous(cls, dimension, payoff="arithmetic", vol_range=(0.1, 0.6),
-                      beta_range=(0.2, 0.9), **kwargs):
+    def heterogeneous(
+        cls, dimension, payoff="arithmetic", vol_range=(0.1, 0.6), beta_range=(0.2, 0.9), **kwargs
+    ):
         """Dispersed volatilities and factor loadings, interleaved so neither is sorted."""
         vols = np.linspace(*vol_range, dimension)
         betas = np.linspace(*beta_range, dimension)
         order = np.argsort(np.arange(dimension) * 7 % dimension) if dimension > 1 else [0]
-        return cls(dimension, payoff, sigmas=tuple(float(v) for v in vols),
-                   betas=tuple(float(b) for b in betas[order]), **kwargs)
+        return cls(
+            dimension,
+            payoff,
+            sigmas=tuple(float(v) for v in vols),
+            betas=tuple(float(b) for b in betas[order]),
+            **kwargs,
+        )
 
     # ---- parameters -----------------------------------------------------------------------
 
@@ -271,5 +277,3 @@ class Basket:
             values[sl] = disc * v_sum / 2
             deltas[sl] = disc[:, None] * d_sum / 2
         return values, deltas
-
-

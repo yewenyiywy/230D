@@ -111,12 +111,18 @@ def nested(d, inner, stepped):
         states, market.maturity - times, inner, seed=inner + d, stepped=stepped
     )
     seconds = time.perf_counter() - start
-    write(f"nested_d{d}_k{inner}{'_stepped' if stepped else ''}", {
-        "dimension": d, "method": "nested_mc_stepped" if stepped else "nested_mc",
-        "inner": inner, "nodes": len(times), "seconds": seconds,
-        "seconds_per_node": seconds / len(times),
-        **score(market, paths, times, states, values, deltas),
-    })
+    write(
+        f"nested_d{d}_k{inner}{'_stepped' if stepped else ''}",
+        {
+            "dimension": d,
+            "method": "nested_mc_stepped" if stepped else "nested_mc",
+            "inner": inner,
+            "nodes": len(times),
+            "seconds": seconds,
+            "seconds_per_node": seconds / len(times),
+            **score(market, paths, times, states, values, deltas),
+        },
+    )
 
 
 def bsde_dynamic(d, kind, seed):
@@ -126,12 +132,20 @@ def bsde_dynamic(d, kind, seed):
     start = time.perf_counter()
     values, deltas = solver.evaluate(times, states)
     inference = time.perf_counter() - start
-    write(f"bsde_dynamic_d{d}_{kind}_s{seed}", {
-        "dimension": d, "method": kind, "seed": seed, "parameters": solver.parameters,
-        "fit_seconds": solver.fit_seconds, "inference_seconds": inference,
-        "nodes": len(times), "loss": solver.history,
-        **score(market, paths, times, states, values, deltas),
-    })
+    write(
+        f"bsde_dynamic_d{d}_{kind}_s{seed}",
+        {
+            "dimension": d,
+            "method": kind,
+            "seed": seed,
+            "parameters": solver.parameters,
+            "fit_seconds": solver.fit_seconds,
+            "inference_seconds": inference,
+            "nodes": len(times),
+            "loss": solver.history,
+            **score(market, paths, times, states, values, deltas),
+        },
+    )
 
 
 # ---- Experiment 2: hedging without a closed form ---------------------------------------------
@@ -155,23 +169,40 @@ def bsde_hedge(d, kind, seed):
     inference = time.perf_counter() - start
     price, delta0 = solver.price_today()
     pnl = hedge_pnl(market, paths, deltas)
-    write(f"hedge_d{d}_{kind}_s{seed}", {
-        "dimension": d, "method": kind, "seed": seed, "parameters": solver.parameters,
-        "fit_seconds": solver.fit_seconds, "inference_seconds": inference,
-        "nodes": len(times), "price": price, "delta0": delta0.tolist(),
-        "pnl_std": float(pnl.std(ddof=1)), "loss": solver.history,
-    }, {"pnl": pnl})
+    write(
+        f"hedge_d{d}_{kind}_s{seed}",
+        {
+            "dimension": d,
+            "method": kind,
+            "seed": seed,
+            "parameters": solver.parameters,
+            "fit_seconds": solver.fit_seconds,
+            "inference_seconds": inference,
+            "nodes": len(times),
+            "price": price,
+            "delta0": delta0.tolist(),
+            "pnl_std": float(pnl.std(ddof=1)),
+            "loss": solver.history,
+        },
+        {"pnl": pnl},
+    )
 
 
 def hedge_baselines(d):
     market = hedge_market(d)
     reference = market.monte_carlo(REFERENCE_PAIRS, seed=4400 + d)
     levy_price, levy_delta0 = market.moment_matched(np.zeros((1, d)), np.array([market.maturity]))
-    write(f"hedge_reference_d{d}", {
-        "dimension": d, "reference": reference, "levy_price": float(levy_price[0]),
-        "levy_delta0": levy_delta0[0].tolist(),
-        "vols": market.vol.tolist(), "betas": market.beta.tolist(),
-    })
+    write(
+        f"hedge_reference_d{d}",
+        {
+            "dimension": d,
+            "reference": reference,
+            "levy_price": float(levy_price[0]),
+            "levy_delta0": levy_delta0[0].tolist(),
+            "vols": market.vol.tolist(),
+            "betas": market.beta.tolist(),
+        },
+    )
     paths, times, states = hedge_paths(market)
     tau = market.maturity - times
     methods = [("levy", None)] + [("nested", k) for k in HEDGE_INNER]
@@ -184,10 +215,18 @@ def hedge_baselines(d):
         seconds = time.perf_counter() - start
         pnl = hedge_pnl(market, paths, deltas)
         label = name if inner is None else f"nested_k{inner}"
-        write(f"hedge_d{d}_{label}", {
-            "dimension": d, "method": label, "seconds": seconds, "nodes": len(times),
-            "seconds_per_node": seconds / len(times), "pnl_std": float(pnl.std(ddof=1)),
-        }, {"pnl": pnl})
+        write(
+            f"hedge_d{d}_{label}",
+            {
+                "dimension": d,
+                "method": label,
+                "seconds": seconds,
+                "nodes": len(times),
+                "seconds_per_node": seconds / len(times),
+                "pnl_std": float(pnl.std(ddof=1)),
+            },
+            {"pnl": pnl},
+        )
 
 
 def main():
